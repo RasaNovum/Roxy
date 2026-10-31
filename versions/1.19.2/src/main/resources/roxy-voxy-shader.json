@@ -18,7 +18,8 @@
     "RoxyIrisRenderTargetMixin",
     "RoxyIrisLevelRendererMixin",
     "RoxyEmbeddiumSectionMixin",
-    "RoxyEmbeddiumWorkerMixin"
+    "RoxyEmbeddiumWorkerMixin",
+    "RoxyEmbeddiumOptionsMixin"
   ],
   "server": [],
   "injectors": {

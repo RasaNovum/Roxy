@@ -18,7 +18,11 @@ public final class RoxyVoxyForge {
         net.minecraftforge.fml.ModLoadingContext.get().registerExtensionPoint(
                 net.minecraftforge.client.ConfigScreenHandler.ConfigScreenFactory.class,
                 () -> new net.minecraftforge.client.ConfigScreenHandler.ConfigScreenFactory(
-                        (minecraft, parent) -> net.rasanovum.roxy.client.RoxyConfigScreen.create(parent)));
+                        (minecraft, parent) -> net.rasanovum.roxy.client.RoxyEmbeddiumOptions.createScreen(parent)));
+        net.minecraftforge.fml.ModList.get().getModContainerById("roxy").ifPresent(container ->
+                container.registerExtensionPoint(net.minecraftforge.client.ConfigScreenHandler.ConfigScreenFactory.class,
+                        () -> new net.minecraftforge.client.ConfigScreenHandler.ConfigScreenFactory(
+                                (minecraft, parent) -> net.rasanovum.roxy.client.RoxyEmbeddiumOptions.createScreen(parent))));
         RoxyCrashReportHeader.register();
         modBus.addListener(this::onClientSetup);
         MinecraftForge.EVENT_BUS.addListener(this::onRegisterClientCommands);

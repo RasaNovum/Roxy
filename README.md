@@ -19,7 +19,7 @@ Both targets use Java 17. Install the versions matching your Minecraft version:
 
 Oculus is optional when using vanilla rendering. Voxy's GPU requirements still apply. Forgified Fabric API is not required.
 
-Open **Mods → Voxy → Config** to change Voxy's settings, including render distance, worker threads, LOD detail, recording, and ambient occlusion. The 1.20.1 build also exposes distant fog controls when a supported Fog build is installed. Shader packs control LOD fog while shaders are active.
+Open **Options → Video Settings → Roxy**, or **Mods → Roxy/Voxy → Config**, to change Voxy's settings in Embeddium's native menu. The page includes render distance, worker threads, LOD detail, recording, and ambient occlusion. The 1.20.1 build also exposes distant fog controls for supported Fog builds and **Enable seasonal LoD updates** when TerraFirmaCraft is installed. TFC seasonal updates are opt-in. Shader packs control LOD fog while shaders are active.
 
 ## Building
 
