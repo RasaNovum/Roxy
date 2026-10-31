@@ -11,7 +11,7 @@ plugins {
 
 group = "net.rasanovum"
 version = "0.4.1"
-val currentVersion = "$version-d-1"
+val currentVersion = "$version-d-2"
 val legacyVersion = "$version-d-2"
 
 prism {
