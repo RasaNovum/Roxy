@@ -4,7 +4,7 @@ license = "${license}"
 
 [[mods]]
 modId = "${mod_id}"
-version = "${version}"
+version = "${legacy_version}"
 displayName = "${mod_name}"
 description = "${description}"
 logoFile = "assets/roxy/icon.png"

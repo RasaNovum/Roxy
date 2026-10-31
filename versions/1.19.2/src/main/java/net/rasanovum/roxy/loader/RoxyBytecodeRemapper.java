@@ -4265,15 +4265,15 @@ public final class RoxyBytecodeRemapper {
                 method.visitLabel(useCurrentViewport);
                 method.visitVarInsn(Opcodes.ALOAD, 4);
                 method.visitVarInsn(Opcodes.ALOAD, 1);
-                method.visitVarInsn(Opcodes.ALOAD, 3);
-                method.visitFieldInsn(Opcodes.GETFIELD, SODIUM_CAMERA_TRANSFORM, "posX", "F");
-                method.visitInsn(Opcodes.F2D);
-                method.visitVarInsn(Opcodes.ALOAD, 3);
-                method.visitFieldInsn(Opcodes.GETFIELD, SODIUM_CAMERA_TRANSFORM, "posY", "F");
-                method.visitInsn(Opcodes.F2D);
-                method.visitVarInsn(Opcodes.ALOAD, 3);
-                method.visitFieldInsn(Opcodes.GETFIELD, SODIUM_CAMERA_TRANSFORM, "posZ", "F");
-                method.visitInsn(Opcodes.F2D);
+                for (String axis : new String[]{"X", "Y", "Z"}) {
+                    method.visitVarInsn(Opcodes.ALOAD, 3);
+                    method.visitFieldInsn(Opcodes.GETFIELD, SODIUM_CAMERA_TRANSFORM, "block" + axis, "I");
+                    method.visitInsn(Opcodes.I2D);
+                    method.visitVarInsn(Opcodes.ALOAD, 3);
+                    method.visitFieldInsn(Opcodes.GETFIELD, SODIUM_CAMERA_TRANSFORM, "delta" + axis, "F");
+                    method.visitInsn(Opcodes.F2D);
+                    method.visitInsn(Opcodes.DADD);
+                }
                 method.visitMethodInsn(
                         Opcodes.INVOKEVIRTUAL,
                         VOXY_RENDER_SYSTEM,
