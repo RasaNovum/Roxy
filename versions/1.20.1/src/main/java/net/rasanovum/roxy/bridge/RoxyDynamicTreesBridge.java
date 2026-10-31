@@ -17,7 +17,7 @@ public final class RoxyDynamicTreesBridge {
             try {
                 ClassLoader loader = stateClass.getClassLoader();
                 Class<?> branchBlock = Class.forName(
-                        "com.dtteam.dynamictrees.block.branch.BranchBlock",
+                        "com.ferreusveritas.dynamictrees.block.branch.BranchBlock",
                         false,
                         loader
                 );

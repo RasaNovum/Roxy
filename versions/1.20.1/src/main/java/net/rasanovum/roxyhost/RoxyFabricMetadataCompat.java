@@ -10,6 +10,18 @@ public final class RoxyFabricMetadataCompat {
     private RoxyFabricMetadataCompat() {
     }
 
+    public static boolean isModLoaded(Object loader, String modId) {
+        String forgeId = switch (modId) {
+            case "iris" -> "oculus";
+            case "sodium" -> "embeddium";
+            default -> null;
+        };
+        if (forgeId == null) return ((net.fabricmc.loader.api.FabricLoader) loader).isModLoaded(modId);
+        ModList mods = ModList.get();
+        return mods != null ? mods.isLoaded(forgeId)
+                : net.minecraftforge.fml.loading.LoadingModList.get().getModFileById(forgeId) != null;
+    }
+
     public static Object getCustomValue(Object metadata, String key) {
         if ("commit".equals(key)) {
             String commit = readCommit();

@@ -1,6 +1,5 @@
 package net.rasanovum.roxy.mixin;
 
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.rasanovum.roxy.fog.RoxyFogDawn;
 import net.rasanovum.roxy.fog.RoxyVoxyFogPatch;
@@ -20,15 +19,4 @@ public final class RoxyFogDawnMixin {
         }
     }
 
-    @Inject(method = "blendFogColorWithSunriseSunsetColors", at = @At("RETURN"), require = 0, remap = false)
-    private void roxy$fadeSunrise(Minecraft minecraft, float red, float green, float blue, float partialTick,
-                                 CallbackInfoReturnable<float[]> cir) {
-        if (minecraft.level == null || !RoxyVoxyFogPatch.fadeFogHorizon()) return;
-        float strength = RoxyFogDawn.sunriseInfluence(minecraft.level.getDayTime(), partialTick);
-        if (strength == 1) return;
-        float[] result = cir.getReturnValue();
-        result[0] = red + (result[0] - red) * strength;
-        result[1] = green + (result[1] - green) * strength;
-        result[2] = blue + (result[2] - blue) * strength;
-    }
 }

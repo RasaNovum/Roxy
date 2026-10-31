@@ -14,7 +14,7 @@ public final class RoxyIceFaceCullingShader {
             discard;
             return;
         }
-        // else {""";
+        """;
 
     private RoxyIceFaceCullingShader() {
     }
@@ -52,3 +52,4 @@ public final class RoxyIceFaceCullingShader {
         return source.substring(0, first) + replacement + source.substring(first + marker.length());
     }
 }
+

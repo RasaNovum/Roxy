@@ -58,9 +58,14 @@ public final class RoxyColorBridge {
                         minecraftLoader
                 );
                 Object blockRegistry = registries.getField("BLOCK").get(null);
-                Method getId = findGetId(blockRegistry.getClass());
+                Method getId = Class.forName("net.minecraft.core.IdMap", false, minecraftLoader)
+                        .getMethod("getId", Object.class);
+                Class<?> holder = Class.forName("net.minecraft.core.Holder", false, minecraftLoader);
+                Method value = holder.getMethod("value");
                 for (Map.Entry<?, ?> entry : map.entrySet()) {
-                    int id = ((Number) getId.invoke(blockRegistry, entry.getKey())).intValue();
+                    Object key = entry.getKey();
+                    if (holder.isInstance(key)) key = value.invoke(key);
+                    int id = ((Number) getId.invoke(blockRegistry, key)).intValue();
                     if (id >= 0) {
                         addMapping.invoke(result, entry.getValue(), id);
                     }
@@ -101,17 +106,6 @@ public final class RoxyColorBridge {
             }
         }
         throw new IllegalStateException("Unable to locate BlockColors backing store");
-    }
-
-    private static Method findGetId(Class<?> registryClass) {
-        for (Method method : registryClass.getMethods()) {
-            if (method.getName().equals("getId")
-                    && method.getParameterCount() == 1
-                    && method.getReturnType() == int.class) {
-                return method;
-            }
-        }
-        throw new IllegalStateException("Unable to locate registry getId method");
     }
 
     private static ClassLoader findMinecraftLoader(Object colors) {

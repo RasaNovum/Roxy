@@ -20,12 +20,10 @@
     "RoxyShaderResourceMixin",
     "RoxySoftwareRasterizerMixin",
     "RoxyFogRendererMixin",
-    "RoxyBetterFogVoxyBridgeMixin",
     "RoxyFogWeatherMixin",
     "RoxyFogDawnMixin",
     "RoxyFogHorizonMixin",
     "RoxyGameRendererMixin",
-    "RoxyGPUBoosterConfigMixin",
     "RoxyIrisRenderTargetMixin",
     "RoxyIrisLevelRendererMixin"
   ],

@@ -18,7 +18,7 @@ public final class RoxyTextureAtlasBridge {
 
     private static Method findAccessor(Class<?> textureAtlasClass) {
         for (Method method : textureAtlasClass.getMethods()) {
-            if (method.getName().equals("maxSupportedTextureSize")
+            if (net.rasanovum.roxy.loader.RoxyMappings.runtimeMethodMatches(method, "maxSupportedTextureSize")
                     && method.getParameterCount() == 0
                     && method.getReturnType() == int.class) {
                 return method;

@@ -37,7 +37,7 @@ public final class RoxyVoxyImportCompat {
                 default -> null;
             };
         }
-        if (method.getName().equals("get")) return defaultBiome;
+        if (net.rasanovum.roxy.loader.RoxyMappings.runtimeMethodMatches(method, "get")) return defaultBiome;
         return defaultValue(method.getReturnType());
     }
 

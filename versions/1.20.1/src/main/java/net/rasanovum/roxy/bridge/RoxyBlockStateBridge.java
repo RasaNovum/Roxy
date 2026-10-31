@@ -4,17 +4,33 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
 public final class RoxyBlockStateBridge {
-    private RoxyBlockStateBridge() {
-    }
+    private static final ClassValue<Access> ACCESS = new ClassValue<>() {
+        @Override
+        protected Access computeValue(Class<?> stateClass) {
+            try {
+                ClassLoader loader = stateClass.getClassLoader();
+                Class<?> getter = Class.forName("net.minecraft.world.level.BlockGetter", false, loader);
+                Class<?> position = Class.forName("net.minecraft.core.BlockPos", false, loader);
+                Class<?> block = Class.forName("net.minecraft.world.level.block.Block", false, loader);
+                Class<?> empty = Class.forName("net.minecraft.world.level.EmptyBlockGetter", false, loader);
+                return new Access(stateClass.getMethod("getLightBlock", getter, position),
+                        stateClass.getMethod("hasBlockEntity"), stateClass.getMethod("getBlock"),
+                        block.getMethod("hasDynamicShape"), empty.getField("INSTANCE").get(null),
+                        position.getField("ZERO").get(null));
+            } catch (ReflectiveOperationException exception) {
+                throw new IllegalStateException("Unable to access block-state lighting", exception);
+            }
+        }
+    };
+
+    private RoxyBlockStateBridge() {}
 
     public static int getLightBlock(Object state) {
+        Access access = ACCESS.get(state.getClass());
         try {
-            if (hasDynamicBlockEntityShape(state)) return 0;
-            Method lightBlock = findLightBlockMethod(state.getClass());
-            ClassLoader minecraftLoader = state.getClass().getClassLoader();
-            Object emptyLevel = findEmptyLevel(minecraftLoader);
-            Object zeroPosition = findZeroPosition(minecraftLoader);
-            return (Integer) lightBlock.invoke(state, emptyLevel, zeroPosition);
+            if ((Boolean) access.hasBlockEntity.invoke(state)
+                    && (Boolean) access.hasDynamicShape.invoke(access.getBlock.invoke(state))) return 0;
+            return (Integer) access.lightBlock.invoke(state, access.emptyLevel, access.zeroPosition);
         } catch (InvocationTargetException exception) {
             return 0;
         } catch (ReflectiveOperationException exception) {
@@ -22,30 +38,6 @@ public final class RoxyBlockStateBridge {
         }
     }
 
-    private static boolean hasDynamicBlockEntityShape(Object state) throws ReflectiveOperationException {
-        Method hasBlockEntity = state.getClass().getMethod("hasBlockEntity");
-        if (!(Boolean) hasBlockEntity.invoke(state)) return false;
-        Object block = state.getClass().getMethod("getBlock").invoke(state);
-        return (Boolean) block.getClass().getMethod("hasDynamicShape").invoke(block);
-    }
-
-    private static Method findLightBlockMethod(Class<?> stateClass) {
-        for (Method method : stateClass.getMethods()) {
-            if (method.getName().equals("getLightBlock") && method.getParameterCount() == 2
-                    && method.getReturnType() == int.class) {
-                return method;
-            }
-        }
-        throw new IllegalStateException("No two-argument getLightBlock method on " + stateClass.getName());
-    }
-
-    private static Object findZeroPosition(ClassLoader minecraftLoader) throws ReflectiveOperationException {
-        Class<?> blockPos = Class.forName("net.minecraft.core.BlockPos", false, minecraftLoader);
-        return blockPos.getField("ZERO").get(null);
-    }
-
-    private static Object findEmptyLevel(ClassLoader minecraftLoader) throws ReflectiveOperationException {
-        Class<?> emptyBlockGetter = Class.forName("net.minecraft.world.level.EmptyBlockGetter", false, minecraftLoader);
-        return emptyBlockGetter.getField("INSTANCE").get(null);
-    }
+    private record Access(Method lightBlock, Method hasBlockEntity, Method getBlock, Method hasDynamicShape,
+            Object emptyLevel, Object zeroPosition) {}
 }

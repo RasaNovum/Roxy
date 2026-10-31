@@ -56,7 +56,7 @@ public final class RoxyModelTintBridge {
             ClassLoader loader = provider.getClass().getClassLoader();
             Class<?> type = Class.forName("net.minecraft.client.color.block.BlockColor", false, loader);
             return Proxy.newProxyInstance(loader, new Class<?>[]{type}, (proxy, method, args) -> {
-                if (method.getName().equals("getColor") && args != null && args.length == 4) {
+                if (net.rasanovum.roxy.loader.RoxyMappings.runtimeMethodMatches(method, "getColor") && args != null && args.length == 4) {
                     TintPlan plan = PLANS.get(args[0]);
                     if (plan != null && plan.biomeIndex >= 0) args[3] = plan.biomeIndex;
                 }

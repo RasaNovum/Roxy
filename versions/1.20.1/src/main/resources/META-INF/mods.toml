@@ -29,3 +29,10 @@ mandatory = true
 versionRange = "[0.3.31,)"
 ordering = "NONE"
 side = "CLIENT"
+
+[[dependencies.${mod_id}]]
+modId = "oculus"
+mandatory = false
+versionRange = "[1.8.0,)"
+ordering = "AFTER"
+side = "CLIENT"

@@ -1,6 +1,7 @@
 package net.rasanovum.roxy.compat;
 
 import java.io.IOException;
+import net.rasanovum.roxy.loader.RoxyMappings;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -14,6 +15,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class RoxyPowerGridCompat {
+    private static final boolean AVAILABLE = Thread.currentThread().getContextClassLoader()
+            .getResource("org/patryk3211/powergrid/electricity/wire/BaseWireEntity.class") != null;
     private static final double CACHE_DISTANCE_SQUARED = 64.0 * 64.0;
     private static final double MAX_RENDER_DISTANCE_SQUARED = 1024.0 * 1024.0;
     private static final int STORE_VERSION = 1;
@@ -83,6 +86,7 @@ public final class RoxyPowerGridCompat {
     }
 
     public static void tick() {
+        if (!AVAILABLE) return;
         try {
             Object minecraft = minecraft();
             Object currentLevel = field(minecraft, "level");
@@ -97,6 +101,7 @@ public final class RoxyPowerGridCompat {
     }
 
     public static void render(Object event) {
+        if (!AVAILABLE) return;
         try {
             if (!invoke(event, "getStage").toString().endsWith("after_entities")) return;
             Object minecraft = minecraft();
@@ -115,8 +120,7 @@ public final class RoxyPowerGridCompat {
             double cameraZ = ((Number) publicField(cameraPosition, "z")).doubleValue();
             Object renderBuffers = invoke(minecraft, "renderBuffers");
             Object buffers = invoke(renderBuffers, "bufferSource");
-            Object partialTick = invoke(event, "getPartialTick");
-            float tick = ((Number) invoke(partialTick, "getGameTimeDeltaPartialTick", false)).floatValue();
+            float tick = ((Number) invoke(event, "getPartialTick")).floatValue();
             Object dispatcher = invoke(minecraft, "getEntityRenderDispatcher");
             Object poseStack = invoke(event, "getPoseStack");
             Method render = method(dispatcher.getClass(), "render", 9);
@@ -319,14 +323,14 @@ public final class RoxyPowerGridCompat {
             Method[] all = key.type().getMethods();
             int matching = 0;
             for (Method candidate : all) {
-                if (candidate.getName().equals(key.name()) && candidate.getParameterCount() == key.parameterCount()) {
+                if (candidate.getParameterCount() == key.parameterCount() && RoxyMappings.runtimeMethodMatches(candidate, key.name())) {
                     matching++;
                 }
             }
             Method[] result = new Method[matching];
             int index = 0;
             for (Method candidate : all) {
-                if (candidate.getName().equals(key.name()) && candidate.getParameterCount() == key.parameterCount()) {
+                if (candidate.getParameterCount() == key.parameterCount() && RoxyMappings.runtimeMethodMatches(candidate, key.name())) {
                     result[index++] = candidate;
                 }
             }

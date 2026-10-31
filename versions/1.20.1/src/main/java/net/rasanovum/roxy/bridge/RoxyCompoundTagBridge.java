@@ -56,7 +56,7 @@ public final class RoxyCompoundTagBridge {
 
     private static Method findGetIntMethod(Class<?> compoundTagClass) {
         for (Method method : compoundTagClass.getMethods()) {
-            if (method.getName().equals("getInt")
+            if (net.rasanovum.roxy.loader.RoxyMappings.runtimeMethodMatches(method, "getInt")
                     && method.getParameterCount() == 1
                     && method.getParameterTypes()[0] == String.class
                     && method.getReturnType() == int.class) {
@@ -73,7 +73,7 @@ public final class RoxyCompoundTagBridge {
             CompoundTagReturn returnType
     ) {
         for (Method method : compoundTagClass.getMethods()) {
-            if (method.getName().equals(name)
+            if (net.rasanovum.roxy.loader.RoxyMappings.runtimeMethodMatches(method, name)
                     && method.getParameterCount() == parameterCount
                     && (returnType == CompoundTagReturn.IGNORE
                     || (returnType == CompoundTagReturn.BOOLEAN && method.getReturnType() == boolean.class))) {
