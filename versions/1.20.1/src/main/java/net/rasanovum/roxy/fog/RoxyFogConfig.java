@@ -56,13 +56,21 @@ public final class RoxyFogConfig {
     public static final class Settings {
         public static final int DEFAULT_START_CHUNKS = 12;
         public static final int DEFAULT_WEATHER_ROLL_IN = 25;
+        public static final int DEFAULT_TERRAIN_START = 192;
+        public static final int DEFAULT_TERRAIN_END = 1024;
         public boolean automatic = true;
         public int start = DEFAULT_START_CHUNKS * 16;
         public int weatherRollIn = DEFAULT_WEATHER_ROLL_IN;
+        public boolean terrainEnabled = true;
+        public int terrainStart = DEFAULT_TERRAIN_START;
+        public int terrainEnd = DEFAULT_TERRAIN_END;
 
         public void normalize() {
             start = Math.max(0, Math.min(8176, start)) / 16 * 16;
             weatherRollIn = Math.max(0, Math.min(100, weatherRollIn));
+            terrainStart = Math.max(0, Math.min(32752, terrainStart)) / 16 * 16;
+            terrainEnd = Math.max(16, Math.min(32768, terrainEnd)) / 16 * 16;
+            if (terrainStart >= terrainEnd) terrainStart = terrainEnd - 16;
         }
 
         public RoxyFogRange apply(RoxyFogRange range, float voxyDistance) {

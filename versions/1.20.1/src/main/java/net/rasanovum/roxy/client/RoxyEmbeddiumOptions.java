@@ -48,15 +48,22 @@ public final class RoxyEmbeddiumOptions {
         List<OptionGroup> groups = new ArrayList<>();
         VoxyStorage voxyStorage = VoxyStorage.create();
         if (voxyStorage != null) groups.add(voxyGroup(voxyStorage));
-        groups.add(fogGroup(new FogStorage(), voxyStorage != null));
+        if (RoxyFogModCompat.supportedModPresent()) {
+            groups.add(fogGroup(new FogStorage(), voxyStorage != null));
+        } else {
+            groups.add(terrainFogGroup(new TerrainFogStorage(), voxyStorage));
+        }
         if (TfcCompatConfig.installed()) groups.add(tfcGroup(new TfcStorage()));
         return new OptionPage(OptionIdentifier.create(PAGE_ID), Component.literal("Roxy"), ImmutableList.copyOf(groups));
     }
 
     private static OptionGroup voxyGroup(VoxyStorage storage) {
         OptionGroup.Builder group = OptionGroup.createBuilder();
-        group.add(bool(storage, "enabled", "Voxy"));
-        group.add(bool(storage, "enableRendering", "LOD rendering"));
+        OptionImpl<VoxyData, Boolean> enabled = bool(storage, "enabled", "Voxy");
+        OptionImpl<VoxyData, Boolean> rendering = bool(storage, "enableRendering", "LOD rendering");
+        storage.setFogOptions(enabled, rendering);
+        group.add(enabled);
+        group.add(rendering);
         group.add(bool(storage, "ingestEnabled", "Record loaded chunks"));
         group.add(integer(storage, "serviceThreads", "Worker threads", 1,
                 Math.max(1, Runtime.getRuntime().availableProcessors()), 1));
@@ -108,6 +115,35 @@ public final class RoxyEmbeddiumOptions {
                 (data, value) -> data.weatherRollIn = value, data -> data.weatherRollIn,
                 () -> fogAvailable(voxyAvailable) && automatic.getValue()));
         return group.build();
+    }
+
+    private static OptionGroup terrainFogGroup(TerrainFogStorage storage, VoxyStorage voxyStorage) {
+        OptionGroup.Builder group = OptionGroup.createBuilder();
+        var enabled = booleanOption("terrain_fog_enabled", "roxy.terrain_fog.enabled",
+                Component.translatable("roxy.terrain_fog.enabled.tooltip"), storage,
+                (data, value) -> data.enabled = value, data -> data.enabled,
+                () -> terrainFogAvailable(voxyStorage));
+        group.add(enabled);
+        var start = integerOption("terrain_fog_start", "roxy.terrain_fog.start",
+                Component.translatable("roxy.terrain_fog.start.tooltip"), storage, 0, 2047, 1,
+                ControlValueFormatter.translateVariable("roxy.terrain_fog.chunks"),
+                (data, value) -> data.startChunks = value, data -> data.startChunks,
+                () -> terrainFogAvailable(voxyStorage) && enabled.getValue());
+        group.add(start);
+        var end = integerOption("terrain_fog_end", "roxy.terrain_fog.end",
+                Component.translatable("roxy.terrain_fog.end.tooltip"), storage, 1, 2048, 1,
+                ControlValueFormatter.translateVariable("roxy.terrain_fog.chunks"),
+                (data, value) -> data.endChunks = value, data -> data.endChunks,
+                () -> terrainFogAvailable(voxyStorage) && enabled.getValue());
+        group.add(end);
+        storage.setOptions(enabled, start, end);
+        return group.build();
+    }
+
+    private static boolean terrainFogAvailable(VoxyStorage voxyStorage) {
+        return !RoxyFogModCompat.supportedModPresent() && !shadersActive()
+                && RoxyVoxyFogPatch.optionsEnabled()
+                && voxyStorage != null && voxyStorage.isFogRenderingEnabled();
     }
 
     private static Component fogTooltip(String key) {
@@ -225,6 +261,8 @@ public final class RoxyEmbeddiumOptions {
         private final Object config;
         private final Map<String, Object> initial = new LinkedHashMap<>();
         private final Map<String, Object> values = new LinkedHashMap<>();
+        private OptionImpl<VoxyData, Boolean> enabledOption;
+        private OptionImpl<VoxyData, Boolean> renderingOption;
         private final List<String> fields = List.of("enabled", "enableRendering", "ingestEnabled", "sectionRenderDistance",
                 "serviceThreads", "subDivisionSize", "dontUseSodiumBuilderThreads", "ssaoMode");
 
@@ -259,6 +297,17 @@ public final class RoxyEmbeddiumOptions {
             } catch (ReflectiveOperationException | LinkageError | RuntimeException exception) {
                 return false;
             }
+        }
+
+        private void setFogOptions(OptionImpl<VoxyData, Boolean> enabled,
+                OptionImpl<VoxyData, Boolean> rendering) {
+            enabledOption = enabled;
+            renderingOption = rendering;
+        }
+
+        private boolean isFogRenderingEnabled() {
+            return enabledOption != null && renderingOption != null
+                    && Boolean.TRUE.equals(enabledOption.getValue()) && Boolean.TRUE.equals(renderingOption.getValue());
         }
 
         @Override
@@ -298,6 +347,49 @@ public final class RoxyEmbeddiumOptions {
             settings.start = data.startChunks * 16;
             settings.weatherRollIn = data.weatherRollIn;
             RoxyFogConfig.save();
+        }
+    }
+
+    private static final class TerrainFogStorage implements OptionStorage<TerrainFogData> {
+        private final TerrainFogData data = new TerrainFogData(RoxyFogConfig.get());
+        private OptionImpl<TerrainFogData, Boolean> enabledOption;
+        private OptionImpl<TerrainFogData, Integer> startOption;
+        private OptionImpl<TerrainFogData, Integer> endOption;
+
+        @Override public TerrainFogData getData() { return data; }
+
+        private void setOptions(OptionImpl<TerrainFogData, Boolean> enabled,
+                OptionImpl<TerrainFogData, Integer> start, OptionImpl<TerrainFogData, Integer> end) {
+            enabledOption = enabled;
+            startOption = start;
+            endOption = end;
+        }
+
+        @Override public void save() {
+            RoxyFogConfig.Settings settings = RoxyFogConfig.get();
+            settings.terrainEnabled = data.enabled;
+            settings.terrainStart = data.startChunks * 16;
+            settings.terrainEnd = data.endChunks * 16;
+            settings.normalize();
+            data.set(settings);
+            RoxyFogConfig.save();
+            if (enabledOption != null) enabledOption.reset();
+            if (startOption != null) startOption.reset();
+            if (endOption != null) endOption.reset();
+        }
+    }
+
+    private static final class TerrainFogData {
+        private boolean enabled;
+        private int startChunks;
+        private int endChunks;
+
+        private TerrainFogData(RoxyFogConfig.Settings settings) { set(settings); }
+
+        private void set(RoxyFogConfig.Settings settings) {
+            enabled = settings.terrainEnabled;
+            startChunks = settings.terrainStart / 16;
+            endChunks = settings.terrainEnd / 16;
         }
     }
 
