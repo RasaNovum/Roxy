@@ -30,6 +30,19 @@ prism {
             dependencies {
                 modImplementation("maven.modrinth:embeddium:UTbfe5d1")
                 modRuntimeOnly("maven.modrinth:oculus:iQ1SwGc3")
+                compileOnly("io.github.llamalad7:mixinextras-common:0.5.4")
+            }
+        }
+    }
+    version("1.19.2") {
+        javaVersion = 17
+        forge {
+            loaderVersion = "43.5.2"
+            dependencies {
+                modImplementation("maven.modrinth:embeddium:AYqEbec0")
+                modRuntimeOnly("maven.modrinth:oculus:Mw8aFpWF")
+                compileOnly("io.github.llamalad7:mixinextras-common:0.5.4")
+                implementation("org.joml:joml:1.10.8")
             }
         }
     }
@@ -40,13 +53,18 @@ subprojects {
         val minecraftVersion = project.name
         val intermediary = configurations.create("roxyIntermediary")
         val mcp = configurations.create("roxyMcp")
+        val mixinExtras = configurations.create("roxyMixinExtras")
+        val joml = configurations.create("roxyJoml")
         dependencies.add(intermediary.name, "net.fabricmc:intermediary:$minecraftVersion")
-        dependencies.add(mcp.name, "de.oceanlabs.mcp:mcp_config:$minecraftVersion-20230612.114412@zip")
-        val mainOutput = extensions.getByType<SourceSetContainer>().getByName("main").output
+        val mcpVersion = if (minecraftVersion == "1.20.1") "20230612.114412" else "20220805.130853"
+        dependencies.add(mcp.name, "de.oceanlabs.mcp:mcp_config:$minecraftVersion-$mcpVersion@zip")
+        dependencies.add(mixinExtras.name, "io.github.llamalad7:mixinextras-forge:0.5.4")
+        if (minecraftVersion == "1.19.2") dependencies.add(joml.name, "org.joml:joml:1.10.8")
+        val mainSourceSet = extensions.getByType<SourceSetContainer>().getByName("main")
+        val mainOutput = mainSourceSet.output
         val patchRuntimeReflection = tasks.register<JavaExec>("patchRuntimeReflection") {
             dependsOn(tasks.named("compileJava"))
-            classpath = files(mainOutput.classesDirs,
-                extensions.getByType<SourceSetContainer>().getByName("main").compileClasspath)
+            classpath = files(mainOutput.classesDirs, mainSourceSet.compileClasspath)
             mainClass.set("net.rasanovum.roxy.loader.RoxyMappings")
             args(mainOutput.classesDirs.singleFile.absolutePath)
         }
@@ -58,6 +76,14 @@ subprojects {
         }
 
         tasks.named<ProcessResources>("processResources") {
+            from(mixinExtras) {
+                into("roxy")
+                rename { "mixinextras-forge.jar" }
+            }
+            from(joml) {
+                into("roxy")
+                rename { "joml.jar" }
+            }
             from({ intermediary.files.map { zipTree(it) } }) {
                 include("mappings/mappings.tiny")
                 eachFile { path = "roxy/mappings/intermediary-$minecraftVersion.tiny" }
