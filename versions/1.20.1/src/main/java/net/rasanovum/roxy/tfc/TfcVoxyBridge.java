@@ -1087,9 +1087,12 @@ public final class TfcVoxyBridge {
     public static long[] refreshProgress(){return progress.clone();}
 
     public static String status() {
+        if(!TfcCompatConfig.installed())return "TFC seasonal LoDs: TFC not installed";
+        if(!TfcCompatConfig.enabled())return "TFC seasonal LoDs: disabled in Roxy settings";
         Factory factory=active;
         TfcClimateStore store=climate;
-        if(!TfcCompatConfig.enabled() || factory==null || world!=factory.level)return "TFC seasonal LoDs: inactive";
+        if(factory==null)return "TFC seasonal LoDs: waiting for Voxy renderer";
+        if(world!=factory.level)return "TFC seasonal LoDs: waiting for current world";
         return "TFC seasonal LoDs: day="+day+", revision="+revision
                 +", climate="+(store==null?0:store.size())+", contexts="+factory.contexts.size()
                 +", fallbacks="+factory.fallbacks.size()

@@ -66,9 +66,12 @@ public final class RoxyFogConfig {
         }
 
         public RoxyFogRange apply(RoxyFogRange range, float voxyDistance) {
-            if (range == null || !Float.isFinite(voxyDistance) || voxyDistance <= 0) return range;
-            float fogStart = Math.min(start, voxyDistance - Math.min(16.0F, voxyDistance));
-            return new RoxyFogRange(fogStart, voxyDistance);
+            if (range == null || !Float.isFinite(voxyDistance) || voxyDistance <= 0
+                    || !Float.isFinite(range.end()) || range.end() <= 0) return range;
+            float fogEnd = Math.min(range.end(), voxyDistance);
+            float maxStart = Math.max(0.0F, fogEnd - Math.min(16.0F, fogEnd));
+            float fogStart = Math.min(Math.max(0, start), maxStart);
+            return new RoxyFogRange(fogStart, fogEnd);
         }
     }
 }
