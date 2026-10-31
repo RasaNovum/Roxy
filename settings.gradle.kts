@@ -4,8 +4,8 @@ pluginManagement {
         gradlePluginPortal()
         mavenCentral()
         maven { url = uri("https://maven.fabricmc.net/") }
+        maven { url = uri("https://maven.minecraftforge.net/") }
         maven { url = uri("https://maven.neoforged.net/releases") }
-        maven { url = uri("https://repo.spongepowered.org/repository/maven-public/") }
     }
 }
 
@@ -17,10 +17,7 @@ plugins {
 rootProject.name = "Roxy"
 
 prism {
-    version("1.21.11") {
-        neoforge()
-    }
-    version("1.21.1") {
-        neoforge()
+    version("1.20.1") {
+        forge()
     }
 }
