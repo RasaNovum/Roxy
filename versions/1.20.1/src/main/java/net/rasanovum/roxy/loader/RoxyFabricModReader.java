@@ -4,12 +4,6 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import cpw.mods.jarhandling.JarContents;
-import net.neoforged.fml.loading.moddiscovery.readers.JarModsDotTomlModFileReader;
-import net.neoforged.neoforgespi.locating.IModFile;
-import net.neoforged.neoforgespi.locating.IModFileReader;
-import net.neoforged.neoforgespi.locating.ModFileDiscoveryAttributes;
-import org.jetbrains.annotations.Nullable;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -27,28 +21,12 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
-public final class RoxyFabricModReader implements IModFileReader {
-    private static final String MODS_TOML = "META-INF/neoforge.mods.toml";
+public final class RoxyFabricModReader {
+    private static final String MODS_TOML = "META-INF/mods.toml";
     private static final String ACCESS_TRANSFORMER = "META-INF/accesstransformer.cfg";
     private static final String RELOCATED_JARS = "META-INF/roxy-jars/";
     private static final String SUPPLEMENTAL_SHADER_MIXIN = "roxy-voxy-shader.json";
     private static final String SUPPLEMENTAL_WORLDGEN_MIXIN = "roxy-voxy-worldgen.json";
-    private static final Map<String, String> EMBEDDED_HOST_CLASSES = Map.ofEntries(
-            Map.entry("net/rasanovum/roxyhost/tfc/RoxyTfcBackfill.class", "roxy/embedded/RoxyTfcBackfill.bin"),
-            Map.entry("net/rasanovum/roxyhost/tfc/RoxyTfcTerrainRefresh.class", "roxy/embedded/RoxyTfcTerrainRefresh.bin"),
-            Map.entry("net/rasanovum/roxyhost/tfc/RoxyTfcProgress.class", "roxy/embedded/RoxyTfcProgress.bin"),
-            Map.entry("net/rasanovum/roxyhost/tfc/RoxyTfcProgress$Visibility.class", "roxy/embedded/RoxyTfcProgress$Visibility.bin"),
-            Map.entry("net/rasanovum/roxyhost/tfc/RoxyTfcAdapter.class", "roxy/embedded/RoxyTfcAdapter.bin"),
-            Map.entry("net/rasanovum/roxyhost/tfc/RoxyTfcImport.class", "roxy/embedded/RoxyTfcImport.bin"),
-            Map.entry("net/rasanovum/roxyhost/tfc/RoxyTfcImport$ChunkCapture.class", "roxy/embedded/RoxyTfcImport$ChunkCapture.bin"),
-            Map.entry("net/rasanovum/roxyhost/RoxyFogOptions.class", "roxy/embedded/RoxyFogOptions.bin"),
-            Map.entry("net/rasanovum/roxyhost/RoxyChunkBoundaryMask.class", "roxy/embedded/RoxyChunkBoundaryMask.bin"),
-            Map.entry("net/rasanovum/roxyhost/RoxyPalettedContainerFactory.class", "roxy/embedded/RoxyPalettedContainerFactory.bin"),
-            Map.entry("net/rasanovum/roxyhost/RoxyVoxyNeoForge.class", "roxy/embedded/RoxyVoxyNeoForge.bin"),
-            Map.entry("net/rasanovum/roxy/client/RoxyClientWarnings.class", "roxy/embedded/RoxyClientWarnings.bin"),
-            Map.entry("net/rasanovum/roxy/client/RoxyClientWarnings$Warning.class", "roxy/embedded/RoxyClientWarnings$Warning.bin"),
-            Map.entry("net/rasanovum/roxy/client/RoxyWarningScreen.class", "roxy/embedded/RoxyWarningScreen.bin")
-    );
     private static final Set<String> UNSUPPORTED_1_21_1_CLIENT_MIXINS = Set.of(
             "minecraft.MixinBlockableEventLoop",
             "minecraft.MixinGPUSelect",
@@ -59,52 +37,20 @@ public final class RoxyFabricModReader implements IModFileReader {
     );
     private static final String SODIUM_FOG_STORAGE = "net.caffeinemc.mods.sodium.client.util.FogStorage";
 
-    @Override
-    public @Nullable IModFile read(JarContents jar, ModFileDiscoveryAttributes attributes) {
-        Path original = jar.getPrimaryPath();
-        try {
-            if (Files.isRegularFile(original)
-                    && RoxyJarContents.containsFile(jar, "META-INF/neoforge.mods.toml")
-                    && RoxyJarContents.containsFile(jar, "mobius/voxyseedgen/mixin/VoxyCullDistanceMixin.class")
-                    && SeedGenVoxyJarPatch.isTarget(original)) {
-                Path patched = SeedGenVoxyJarPatch.patch(original);
-                if (patched == null) return null;
-
-                try {
-                    return JarModsDotTomlModFileReader.createModFile(JarContents.of(patched), attributes);
-                } catch (RuntimeException exception) {
-                    throw new RuntimeException("Roxy: failed to load patched Voxy SeedGen jar", exception);
-                }
-            }
-        } catch (IOException e) {
-            throw new RuntimeException("Roxy: failed to patch Voxy SeedGen jar", e);
+    static Path patch(Path original) throws IOException {
+        JsonObject metadata;
+        try (ZipFile zip = new ZipFile(original.toFile());
+             InputStream input = zip.getInputStream(zip.getEntry("fabric.mod.json"))) {
+            metadata = JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonObject();
         }
-
-        if (!RoxyJarContents.containsFile(jar, "fabric.mod.json")
-                || RoxyJarContents.containsFile(jar, MODS_TOML)) {
-            return null;
-        }
-
-        JsonObject fabricMetadata = readFabricModJson(jar);
-        if (fabricMetadata == null) {
-            return null;
-        }
-        if (!"voxy".equals(string(fabricMetadata, "id", null))) {
-            return null;
-        }
-
         RoxyCrashReportHeader.patching(original);
         try {
-            Path patched = patchJar(original, fabricMetadata);
-            IModFile modFile = JarModsDotTomlModFileReader.createModFile(JarContents.of(patched), attributes);
+            Path patched = patchJar(original, metadata);
             RoxyCrashReportHeader.patched(original);
-            return modFile;
-        } catch (IOException e) {
-            RoxyCrashReportHeader.failed(e);
-            throw new RuntimeException("Roxy: failed to patch Fabric mod jar", e);
-        } catch (RuntimeException | Error throwable) {
-            RoxyCrashReportHeader.failed(throwable);
-            throw throwable;
+            return patched;
+        } catch (IOException | RuntimeException | Error exception) {
+            RoxyCrashReportHeader.failed(exception);
+            throw exception;
         }
     }
 
@@ -114,15 +60,30 @@ public final class RoxyFabricModReader implements IModFileReader {
         patched.toFile().deleteOnExit();
         RoxyMappings mappings = RoxyMappings.load();
         java.util.Map<String, byte[]> remappedClasses = remapClasses(original, mappings, true);
+        byte[] packMetadata = RoxyLocator.readOwnResource(RoxyLocator.ownModPaths(), "pack.mcmeta");
+        if (packMetadata == null) throw new IOException("Roxy: missing resource pack metadata");
+        JsonObject pack = JsonParser.parseString(new String(packMetadata, StandardCharsets.UTF_8)).getAsJsonObject();
+        pack.getAsJsonObject("pack").addProperty("description", "Voxy");
+        byte[] roxyRefmap = readResource("roxy.refmap.json");
+        if (roxyRefmap == null) throw new IOException("Roxy: missing mixin refmap");
+        byte[] roxyMixin = readResource("roxy.mixins.json");
+        if (roxyMixin == null) throw new IOException("Roxy: missing mixin configuration");
         byte[] supplementalShaderMixin = readSupplementalShaderMixin();
         byte[] supplementalWorldgenMixin = readResource(SUPPLEMENTAL_WORLDGEN_MIXIN);
+        byte[] mixinExtras = readResource("roxy/mixinextras-forge.jar");
+        if (mixinExtras == null) throw new IOException("Roxy: missing MixinExtras Forge dependency");
 
         try (ZipFile input = new ZipFile(original.toFile());
              ZipOutputStream output = new ZipOutputStream(Files.newOutputStream(patched))) {
+            if (input.getEntry("META-INF/jarjar/metadata.json") != null) {
+                throw new IOException("Roxy: Voxy contains unsupported Forge JarJar metadata");
+            }
             var entries = input.entries();
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
-                if (entry.getName().equals(MODS_TOML)
+                if (entry.getName().equals("pack.mcmeta")
+                        || entry.getName().equalsIgnoreCase("META-INF/MANIFEST.MF")
+                        || entry.getName().equals(MODS_TOML)
                         || entry.getName().equals(ACCESS_TRANSFORMER)
                         || entry.getName().endsWith(".class")
                         || entry.getName().endsWith("-refmap.json")) {
@@ -151,15 +112,27 @@ public final class RoxyFabricModReader implements IModFileReader {
                 output.closeEntry();
             }
 
-            for (Map.Entry<String, String> hostClass : EMBEDDED_HOST_CLASSES.entrySet()) {
-                byte[] contents = readResource(hostClass.getValue());
-                if (contents == null) {
-                    throw new IOException("Roxy: missing embedded host class " + hostClass.getKey());
-                }
-                output.putNextEntry(new ZipEntry(hostClass.getKey()));
-                output.write(contents);
+            byte[] embeddedIndex = readResource("roxy/embedded-classes.txt");
+            if (embeddedIndex == null) throw new IOException("Roxy: missing embedded class index");
+            for (String className : new String(embeddedIndex, StandardCharsets.UTF_8).lines().filter(line -> !line.isBlank()).toList()) {
+                if (!className.endsWith(".class")) throw new IOException("Roxy: invalid embedded class " + className);
+                String resource = "roxy/embedded/" + className.substring(0, className.length() - 6) + ".bin";
+                byte[] contents = readResource(resource);
+                if (contents == null) throw new IOException("Roxy: missing embedded host class " + className);
+                output.putNextEntry(new ZipEntry(className));
+                output.write(mappings.remapRuntime(contents));
                 output.closeEntry();
             }
+
+            output.putNextEntry(new ZipEntry("pack.mcmeta"));
+            output.write(pack.toString().getBytes(StandardCharsets.UTF_8));
+            output.closeEntry();
+            output.putNextEntry(new ZipEntry("roxy.refmap.json"));
+            output.write(roxyRefmap);
+            output.closeEntry();
+            output.putNextEntry(new ZipEntry("roxy.mixins.json"));
+            output.write(roxyMixin);
+            output.closeEntry();
 
             if (supplementalShaderMixin != null) {
                 output.putNextEntry(new ZipEntry(SUPPLEMENTAL_SHADER_MIXIN));
@@ -172,12 +145,29 @@ public final class RoxyFabricModReader implements IModFileReader {
                 output.closeEntry();
             }
 
+            output.putNextEntry(new ZipEntry("META-INF/jarjar/mixinextras-forge-0.5.4.jar"));
+            output.write(mixinExtras);
+            output.closeEntry();
+            output.putNextEntry(new ZipEntry("META-INF/jarjar/metadata.json"));
+            output.write(("{\"jars\":[{\"identifier\":{\"group\":\"io.github.llamalad7\","
+                    + "\"artifact\":\"mixinextras-forge\"},\"version\":{\"range\":\"[0.5.4,)\","
+                    + "\"artifactVersion\":\"0.5.4\"},\"path\":\"META-INF/jarjar/mixinextras-forge-0.5.4.jar\","
+                    + "\"isObfuscated\":false}]}").getBytes(StandardCharsets.UTF_8));
+            output.closeEntry();
+
+            java.util.jar.Manifest manifest = new java.util.jar.Manifest();
+            manifest.getMainAttributes().putValue("Manifest-Version", "1.0");
+            List<String> mixins = readMixins(fabricMetadata);
+            mixins.add("roxy.mixins.json");
+            if (supplementalShaderMixin != null) mixins.add(SUPPLEMENTAL_SHADER_MIXIN);
+            if (supplementalWorldgenMixin != null) mixins.add(SUPPLEMENTAL_WORLDGEN_MIXIN);
+            manifest.getMainAttributes().putValue("MixinConfigs", String.join(",", mixins));
+            output.putNextEntry(new ZipEntry("META-INF/MANIFEST.MF"));
+            manifest.write(output);
+            output.closeEntry();
+
             output.putNextEntry(new ZipEntry(MODS_TOML));
-            output.write(buildModsToml(
-                    fabricMetadata,
-                    supplementalShaderMixin != null,
-                    supplementalWorldgenMixin != null
-            ).getBytes(StandardCharsets.UTF_8));
+            output.write(buildModsToml(fabricMetadata).getBytes(StandardCharsets.UTF_8));
             output.closeEntry();
 
             String accessTransformer = buildAccessTransformer(input, fabricMetadata, mappings);
@@ -196,8 +186,18 @@ public final class RoxyFabricModReader implements IModFileReader {
 
     private static byte[] filterUnsupportedClientMixins(byte[] input) {
         JsonObject config = JsonParser.parseString(new String(input, StandardCharsets.UTF_8)).getAsJsonObject();
+        config.addProperty("compatibilityLevel", "JAVA_17");
+        config.addProperty("minVersion", "0.8.5");
+        JsonElement common = config.get("mixins");
+        if (common != null && common.isJsonArray()) {
+            JsonArray filteredCommon = new JsonArray();
+            for (JsonElement mixin : common.getAsJsonArray()) {
+                if (!mixin.isJsonPrimitive() || !mixin.getAsString().equals("chunky.MixinFabricWorld")) filteredCommon.add(mixin);
+            }
+            config.add("mixins", filteredCommon);
+        }
         JsonElement client = config.get("client");
-        if (client == null || !client.isJsonArray()) return input;
+        if (client == null || !client.isJsonArray()) return config.toString().getBytes(StandardCharsets.UTF_8);
 
         JsonArray filtered = new JsonArray();
         for (JsonElement mixin : client.getAsJsonArray()) {
@@ -247,7 +247,7 @@ public final class RoxyFabricModReader implements IModFileReader {
             var entries = input.entries();
             while (entries.hasMoreElements()) {
                 ZipEntry entry = entries.nextElement();
-                if (entry.isDirectory() || !entry.getName().endsWith(".class")) continue;
+                if (entry.isDirectory() || !entry.getName().endsWith(".class") || isUnsupportedConfigClass(entry.getName())) continue;
                 try (InputStream stream = input.getInputStream(entry)) {
                     byte[] remapped = RoxyBytecodeRemapper.remap(
                             stream.readAllBytes(),
@@ -255,7 +255,7 @@ public final class RoxyFabricModReader implements IModFileReader {
                             patchFabricMetadata
                     );
                     org.objectweb.asm.ClassReader reader = new org.objectweb.asm.ClassReader(remapped);
-                    result.put(reader.getClassName() + ".class", remapped);
+                    result.put(reader.getClassName() + ".class", mappings.remapRuntime(remapped));
                 } catch (RuntimeException exception) {
                     throw new IOException("Roxy: unable to remap " + entry.getName(), exception);
                 }
@@ -264,11 +264,13 @@ public final class RoxyFabricModReader implements IModFileReader {
         return result;
     }
 
-    private static String buildModsToml(
-            JsonObject fabricMetadata,
-            boolean includeSupplementalShaderMixin,
-            boolean includeSupplementalWorldgenMixin
-    ) {
+    private static boolean isUnsupportedConfigClass(String name) {
+        return name.startsWith("me/cortex/voxy/client/config/VoxyConfigMenu")
+                || name.startsWith("me/cortex/voxy/client/config/SodiumConfigBuilder")
+                || name.startsWith("me/cortex/voxy/client/config/ModMenuIntegration");
+    }
+
+    private static String buildModsToml(JsonObject fabricMetadata) {
         String modId = string(fabricMetadata, "id", "fabricmod");
         String version = string(fabricMetadata, "version", "0.0.0");
         String name = string(fabricMetadata, "name", modId);
@@ -277,11 +279,10 @@ public final class RoxyFabricModReader implements IModFileReader {
         String authors = joinAuthors(fabricMetadata);
         String commit = readCommit(fabricMetadata);
         String sodiumRange = sodiumRange(fabricMetadata);
-        String sodiumConfigEntrypoint = firstEntrypoint(fabricMetadata, "sodium:config_api_user");
 
         StringBuilder toml = new StringBuilder();
         toml.append("modLoader = \"javafml\"\n");
-        toml.append("loaderVersion = \"[4,)\"\n");
+        toml.append("loaderVersion = \"[47,)\"\n");
         toml.append("license = \"").append(esc(string(fabricMetadata, "license", "All-Rights-Reserved"))).append("\"\n");
         if (!authors.isEmpty()) {
             toml.append("authors = \"").append(esc(authors)).append("\"\n");
@@ -298,27 +299,13 @@ public final class RoxyFabricModReader implements IModFileReader {
         }
         toml.append("[modproperties.").append(modId).append("]\n");
         toml.append("commit = \"").append(esc(commit)).append("\"\n");
-        if (sodiumConfigEntrypoint != null) {
-            toml.append("\"sodium:config_api_user\" = \"")
-                    .append(esc(sodiumConfigEntrypoint))
-                    .append("\"\n");
-        }
         toml.append("[[dependencies.").append(modId).append("]]\n");
-        toml.append("modId = \"neoforge\"\ntype = \"required\"\nversionRange = \"[4,)\"\nordering = \"NONE\"\nside = \"BOTH\"\n");
+        toml.append("modId = \"forge\"\nmandatory = true\nversionRange = \"[47,)\"\nordering = \"NONE\"\nside = \"BOTH\"\n");
         if (sodiumRange != null) {
             toml.append("[[dependencies.").append(modId).append("]]\n");
-            toml.append("modId = \"sodium\"\ntype = \"required\"\nversionRange = \"")
-                    .append(sodiumRange)
+            toml.append("modId = \"embeddium\"\nmandatory = true\nversionRange = \"")
+                    .append("[0.3.31,)")
                     .append("\"\nordering = \"AFTER\"\nside = \"CLIENT\"\n");
-        }
-        for (String mixin : readMixins(fabricMetadata)) {
-            toml.append("[[mixins]]\nconfig = \"").append(esc(mixin)).append("\"\n");
-        }
-        if (includeSupplementalShaderMixin) {
-            toml.append("[[mixins]]\nconfig = \"").append(SUPPLEMENTAL_SHADER_MIXIN).append("\"\n");
-        }
-        if (includeSupplementalWorldgenMixin) {
-            toml.append("[[mixins]]\nconfig = \"").append(SUPPLEMENTAL_WORLDGEN_MIXIN).append("\"\n");
         }
         return toml.toString();
     }
@@ -359,6 +346,7 @@ public final class RoxyFabricModReader implements IModFileReader {
                 String type = parts[1];
                 String visibility = access.equals("mutable") ? "public-f" : "public";
                 String owner = mapAccessClass(parts[2], namespace, mappings);
+                if (isForgeStairState(type, owner, parts, namespace, mappings)) continue;
                 switch (type) {
                     case "class" -> output.append("public ").append(owner).append("\n");
                     case "field" -> {
@@ -384,6 +372,7 @@ public final class RoxyFabricModReader implements IModFileReader {
         }
 
         appendSupplementalAccessTransformer(output, mappings);
+        output.append("public net.minecraft.world.level.block.StairBlock getModelState()Lnet/minecraft/world/level/block/state/BlockState;\n");
         return output.toString();
     }
 
@@ -422,6 +411,7 @@ public final class RoxyFabricModReader implements IModFileReader {
         String type = parts[1];
         String visibility = access.equals("mutable") ? "public-f" : "public";
         String owner = mapAccessClass(parts[2], namespace, mappings);
+        if (isForgeStairState(type, owner, parts, namespace, mappings)) return;
         switch (type) {
             case "class" -> output.append("public ").append(owner).append("\n");
             case "field" -> {
@@ -447,6 +437,11 @@ public final class RoxyFabricModReader implements IModFileReader {
         }
     }
 
+    private static boolean isForgeStairState(String type, String owner, String[] parts, String namespace, RoxyMappings mappings) {
+        return type.equals("field") && owner.equals("net.minecraft.world.level.block.StairBlock")
+                && parts.length >= 5 && mapAccessField(parts[2], parts[3], parts[4], namespace, mappings).equals("f_56859_");
+    }
+
     private static String mapAccessClass(String owner, String namespace, RoxyMappings mappings) {
         String internal = owner.replace('.', '/');
         return switch (namespace) {
@@ -461,13 +456,13 @@ public final class RoxyFabricModReader implements IModFileReader {
 
     private static String mapAccessField(String owner, String name, String descriptor, String namespace, RoxyMappings mappings) {
         return namespace.equals("intermediary")
-                ? mappings.mapFieldName(owner.replace('.', '/'), name, descriptor)
+                ? mappings.mapAccessFieldName(owner.replace('.', '/'), name, descriptor)
                 : name;
     }
 
     private static String mapAccessMethod(String owner, String name, String descriptor, String namespace, RoxyMappings mappings) {
         return namespace.equals("intermediary")
-                ? mappings.mapMethodName(owner.replace('.', '/'), name, descriptor)
+                ? mappings.mapAccessMethodName(owner.replace('.', '/'), name, descriptor)
                 : name;
     }
 
@@ -574,16 +569,6 @@ public final class RoxyFabricModReader implements IModFileReader {
         return result.toString();
     }
 
-    @Nullable
-    private static JsonObject readFabricModJson(JarContents jar) {
-        try (InputStream input = RoxyJarContents.openFile(jar, "fabric.mod.json")) {
-            if (input == null) return null;
-            return JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonObject();
-        } catch (IOException | IllegalStateException e) {
-            return null;
-        }
-    }
-
     private static JsonObject object(JsonObject object, String key) {
         JsonElement element = object.get(key);
         return element != null && element.isJsonObject() ? element.getAsJsonObject() : null;
@@ -606,8 +591,4 @@ public final class RoxyFabricModReader implements IModFileReader {
         return value.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
-    @Override
-    public int getPriority() {
-        return HIGHEST_SYSTEM_PRIORITY;
-    }
 }

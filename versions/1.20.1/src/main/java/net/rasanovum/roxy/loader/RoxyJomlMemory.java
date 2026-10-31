@@ -16,13 +16,6 @@ import org.lwjgl.system.MemoryUtil;
 
 import java.util.Locale;
 
-/**
- * Compatibility bridge for Voxy's direct JOML memory access on Apple Silicon macOS.
- * Minecraft mixins alter JOML object layouts, which makes JOML's Unsafe layout
- * checks fail during native reads or writes. These narrowly typed methods use
- * public component accessors and setters instead. Other operating systems
- * preserve the original JOML implementation.
- */
 public final class RoxyJomlMemory {
     private static final boolean MACOS = isMacOS();
 

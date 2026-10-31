@@ -1,6 +1,6 @@
 package net.rasanovum.roxy.loader;
 
-import net.neoforged.fml.CrashReportCallables;
+import net.minecraftforge.fml.CrashReportCallables;
 
 import java.nio.file.Path;
 
@@ -20,7 +20,7 @@ public final class RoxyCrashReportHeader {
                 if (Boolean.parseBoolean(System.getProperty(REGISTERED))) return;
                 System.setProperty(REGISTERED, Boolean.TRUE.toString());
                 try {
-                    CrashReportCallables.registerHeader(RoxyCrashReportHeader::getHeader);
+                    CrashReportCallables.registerCrashCallable("Roxy", RoxyCrashReportHeader::getHeader);
                 } catch (Throwable throwable) {
                     System.clearProperty(REGISTERED);
                 }
@@ -124,3 +124,4 @@ public final class RoxyCrashReportHeader {
         return sanitized.length() <= limit ? sanitized : sanitized.substring(0, limit);
     }
 }
+

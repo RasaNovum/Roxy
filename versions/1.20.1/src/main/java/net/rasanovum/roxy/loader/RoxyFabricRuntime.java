@@ -56,7 +56,7 @@ public final class RoxyFabricRuntime {
             Class<?> api = Class.forName(
                     "net.fabricmc.loader.api.FabricLoader",
                     false,
-                    RoxyFabricRuntime.class.getClassLoader()
+                    Thread.currentThread().getContextClassLoader()
             );
             Object loader = api.getMethod("getInstance").invoke(null);
             if (loader == null || loader.getClass().getName().contains("RoxyFabricLoader")) return false;
@@ -122,7 +122,7 @@ public final class RoxyFabricRuntime {
             Class<?> implementation = Class.forName(
                     "net.fabricmc.loader.impl.FabricLoaderImpl",
                     true,
-                    RoxyFabricRuntime.class.getClassLoader()
+                    Thread.currentThread().getContextClassLoader()
             );
             Object instance = implementation.getField("INSTANCE").get(null);
             implementation.getMethod("setup").invoke(instance);

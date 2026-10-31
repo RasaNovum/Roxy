@@ -3,11 +3,6 @@ package net.rasanovum.roxy.loader;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import net.neoforged.neoforgespi.ILaunchContext;
-import net.neoforged.neoforgespi.locating.IDiscoveryPipeline;
-import net.neoforged.neoforgespi.locating.IModFileCandidateLocator;
-import net.neoforged.neoforgespi.locating.IncompatibleFileReporting;
-import net.neoforged.neoforgespi.locating.ModFileDiscoveryAttributes;
 
 import java.io.File;
 import java.io.IOException;
@@ -26,42 +21,39 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-public final class RoxyLocator implements IModFileCandidateLocator {
+public final class RoxyLocator extends net.minecraftforge.fml.loading.moddiscovery.AbstractJarFileModLocator {
     @Override
-    public void findCandidates(ILaunchContext context, IDiscoveryPipeline pipeline) {
+    public String name() { return "roxy"; }
+
+    @Override
+    public void initArguments(java.util.Map<String, ?> arguments) { }
+
+    @Override
+    public java.util.stream.Stream<Path> scanCandidates() {
         RoxyCrashReportHeader.register();
         RoxyCrashReportHeader.searching();
-        readdSelf(pipeline);
-
         try {
-            Path voxyJar = findVoxyJar();
-            if (voxyJar == null) RoxyCrashReportHeader.notFound();
-            else RoxyCrashReportHeader.located(voxyJar);
-            if (voxyJar != null && !context.isLocated(voxyJar)) {
-                pipeline.addPath(voxyJar, ModFileDiscoveryAttributes.DEFAULT, IncompatibleFileReporting.WARN_ON_KNOWN_INCOMPATIBILITY);
+            List<Path> candidates = new ArrayList<>();
+            List<Path> ownPaths = ownModPaths();
+            if (!ownPaths.isEmpty()) candidates.add(createMetadataMod(ownPaths));
+            Path voxy = findVoxyJar();
+            if (voxy == null) RoxyCrashReportHeader.notFound();
+            else {
+                RoxyCrashReportHeader.located(voxy);
+                candidates.add(RoxyFabricModReader.patch(voxy));
             }
-        } catch (Exception e) {
-            RoxyCrashReportHeader.failed(e);
-            throw new RuntimeException("Roxy: failed to locate Voxy jar", e);
-        }
-    }
-
-    private static void readdSelf(IDiscoveryPipeline pipeline) {
-        List<Path> ownPaths = ownModPaths();
-        if (ownPaths.isEmpty()) {
-            return;
-        }
-        try {
-            Path metadataJar = createMetadataMod(ownPaths);
-            pipeline.addPath(metadataJar, ModFileDiscoveryAttributes.DEFAULT, IncompatibleFileReporting.ERROR);
-        } catch (IOException exception) {
-            throw new IllegalStateException("Roxy could not create its metadata mod", exception);
+            return candidates.stream();
+        } catch (IOException | URISyntaxException exception) {
+            RoxyCrashReportHeader.failed(exception);
+            throw new IllegalStateException("Roxy: failed to locate and patch Voxy", exception);
         }
     }
 
     private static Path createMetadataMod(List<Path> ownPaths) throws IOException {
-        byte[] metadata = readOwnResource(ownPaths, "META-INF/neoforge.mods.toml");
+        byte[] metadata = readOwnResource(ownPaths, "META-INF/mods.toml");
         if (metadata == null) throw new IOException("Roxy metadata is missing");
+        byte[] packMetadata = readOwnResource(ownPaths, "pack.mcmeta");
+        if (packMetadata == null) throw new IOException("Roxy resource pack metadata is missing");
         String toml = new String(metadata, StandardCharsets.UTF_8)
                 .replace("modLoader = \"javafml\"", "modLoader = \"lowcodefml\"")
                 .replaceAll("(?ms)^\\[\\[mixins]]\\s*\\Rconfig\\s*=\\s*\"[^\"]+\"\\s*", "");
@@ -69,8 +61,11 @@ public final class RoxyLocator implements IModFileCandidateLocator {
         Path output = Files.createTempFile("roxy-metadata-", ".jar");
         output.toFile().deleteOnExit();
         try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(output))) {
-            zip.putNextEntry(new ZipEntry("META-INF/neoforge.mods.toml"));
+            zip.putNextEntry(new ZipEntry("META-INF/mods.toml"));
             zip.write(toml.getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("pack.mcmeta"));
+            zip.write(packMetadata);
             zip.closeEntry();
             copyAssets(ownPaths, zip);
         }
@@ -110,7 +105,7 @@ public final class RoxyLocator implements IModFileCandidateLocator {
         }
     }
 
-    private static byte[] readOwnResource(List<Path> roots, String resource) throws IOException {
+    static byte[] readOwnResource(List<Path> roots, String resource) throws IOException {
         for (Path root : roots) {
             if (Files.isDirectory(root)) {
                 Path file = root.resolve(resource);
@@ -129,7 +124,7 @@ public final class RoxyLocator implements IModFileCandidateLocator {
         return null;
     }
 
-    private static List<Path> ownModPaths() {
+    static List<Path> ownModPaths() {
         String modFolders = System.getenv("MOD_CLASSES");
         if (modFolders == null) {
             modFolders = System.getProperty("fml.modFolders", "");
@@ -163,7 +158,7 @@ public final class RoxyLocator implements IModFileCandidateLocator {
         return paths;
     }
 
-    static Path findVoxyJar() throws IOException, URISyntaxException {
+    public static Path findVoxyJar() throws IOException, URISyntaxException {
         ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
         Path patchedFallback = null;
         Enumeration<URL> urls = classLoader.getResources("fabric.mod.json");
@@ -175,6 +170,15 @@ public final class RoxyLocator implements IModFileCandidateLocator {
                     continue;
                 }
                 return candidate;
+            }
+        }
+
+        Path modsDirectory = net.minecraftforge.fml.loading.FMLPaths.MODSDIR.get();
+        if (Files.isDirectory(modsDirectory)) {
+            try (var files = Files.list(modsDirectory)) {
+                for (Path candidate : files.filter(Files::isRegularFile).toList()) {
+                    if (isVoxy(candidate)) return candidate;
+                }
             }
         }
 
@@ -233,8 +237,4 @@ public final class RoxyLocator implements IModFileCandidateLocator {
         }
     }
 
-    @Override
-    public int getPriority() {
-        return LOWEST_SYSTEM_PRIORITY + 1;
-    }
 }

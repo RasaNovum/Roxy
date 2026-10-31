@@ -3,11 +3,10 @@ package net.fabricmc.loader.api;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.metadata.CustomValue;
 import net.fabricmc.loader.api.metadata.ModMetadata;
-import net.neoforged.fml.ModList;
-import net.neoforged.fml.loading.FMLEnvironment;
-import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforgespi.language.IModInfo;
-import net.rasanovum.roxy.loader.RoxyFabricLoaderImpl;
+import net.minecraftforge.fml.ModList;
+import net.minecraftforge.fml.loading.FMLEnvironment;
+import net.minecraftforge.fml.loading.FMLPaths;
+import net.minecraftforge.forgespi.language.IModInfo;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -57,7 +56,7 @@ final class RoxyFabricLoaderBridge implements FabricLoader {
         return FMLPaths.CONFIGDIR.get();
     }
 
-    private record RoxyModContainer(net.neoforged.fml.ModContainer delegate) implements ModContainer {
+    private record RoxyModContainer(net.minecraftforge.fml.ModContainer delegate) implements ModContainer {
         @Override
         public ModMetadata getMetadata() {
             return new RoxyModMetadata(delegate.getModInfo());

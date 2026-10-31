@@ -1,4 +1,6 @@
-package net.rasanovum.roxy.loader;
+package net.fabricmc.loader.api;
+
+import net.rasanovum.roxy.loader.RoxyLocator;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -11,10 +13,10 @@ import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.api.Version;
 import net.fabricmc.loader.api.metadata.CustomValue;
 import net.fabricmc.loader.api.metadata.ModMetadata;
-import net.neoforged.fml.ModList;
-import net.neoforged.fml.loading.FMLEnvironment;
-import net.neoforged.fml.loading.FMLPaths;
-import net.neoforged.neoforgespi.language.IModInfo;
+import net.minecraftforge.fml.ModList;
+import net.minecraftforge.fml.loading.FMLEnvironment;
+import net.minecraftforge.fml.loading.FMLPaths;
+import net.minecraftforge.forgespi.language.IModInfo;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -262,7 +264,7 @@ public final class RoxyFabricLoaderImpl implements FabricLoader {
         }
     }
 
-    private record NeoModContainer(net.neoforged.fml.ModContainer delegate) implements ModContainer {
+    private record NeoModContainer(net.minecraftforge.fml.ModContainer delegate) implements ModContainer {
         @Override
         public ModMetadata getMetadata() {
             return new NeoModMetadata(delegate.getModInfo());
