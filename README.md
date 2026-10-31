@@ -1,49 +1,45 @@
 <h1 align="center">Roxy<br>
-<a href="https://www.curseforge.com/minecraft/mc-mods/roxy"><img src="https://img.shields.io/badge/CurseForge-1.21.1-orange?style=for-the-badge"></a>
-<a href="https://modrinth.com/mod/roxy"><img src="https://img.shields.io/badge/Modrinth-1.21.1-green?style=for-the-badge"></a>
-<a href="https://twitter.com/Rasa_Novum"><img src="https://img.shields.io/badge/Xitter-black?style=for-the-badge"></a>
+<a href="https://www.curseforge.com/minecraft/mc-mods/roxy"><img src="https://img.shields.io/badge/CurseForge-Forge-orange?style=for-the-badge"></a>
+<a href="https://modrinth.com/mod/roxy"><img src="https://img.shields.io/badge/Modrinth-Forge-green?style=for-the-badge"></a>
 <a href="https://discord.gg/TxpknJHMBT"><img src="https://img.shields.io/badge/Discord-5865F2?style=for-the-badge"></a>
-<a href=""><img src="https://img.shields.io/badge/Made_In_Canada-d52b1e?style=for-the-badge"></a>
 </h1>
 
-**Roxy** allows for the loading of **Voxy** on NeoForge.
+**Roxy** loads the original Fabric Voxy mod on Forge through a Minecraft, loader, and renderer translation layer.
 
-Voxy is a Fabric exclusive LOD rendering mod. Roxy provides a translation layer between Voxy and NeoForge, allowing an original Voxy jar to function not only on NeoForge, but also on a version that Voxy did not release for.
-
-You **require** an original [Voxy .jar](https://modrinth.com/mod/voxy/version/H3w2nVdU) for this mod to function, Roxy **does not** function without it. Currently, `voxy-0.2.16-beta` for MC 1.21.11 is the only verified version that works entirely as intended.
+Install the original **Voxy 0.2.16-beta for Minecraft 1.21.11** alongside Roxy. Download it from [Voxy on Modrinth](https://modrinth.com/mod/voxy/version/H3w2nVdU). Roxy adapts a temporary copy at startup; Voxy is not bundled or redistributed.
 
 ## Requirements
 
-- Minecraft 1.21.1 (Neoforge)
-- Forgified Fabric API
-- Sodium 0.8.12+
-- Voxy 0.2.16-beta
+Both targets use Java 17. Install the versions matching your Minecraft version:
 
-## Compatibility
+| Minecraft | Forge | Embeddium | Oculus for shaders |
+| --- | --- | --- | --- |
+| 1.20.1 | 47.4.28 | 0.3.31 | 1.8.0 |
+| 1.19.2 | 43.5.2 | 0.3.18.1 | 1.6.9a |
 
-Roxy is compatible with the following usual suspects:
+Oculus is optional when using vanilla rendering. Voxy's GPU requirements still apply. Forgified Fabric API is not required.
 
-- Create
-- Sable
-- Iris
-- Voxy Worldgen v2
-- LOD Server Support
-- Chunksmith
-- Better Fog (NeoForge 1.21.1)
-- and many more!
+Open **Mods → Voxy → Config** to change Voxy's settings, including render distance, worker threads, LOD detail, recording, and ambient occlusion. The 1.20.1 build also exposes distant fog controls when a supported Fog build is installed. Shader packs control LOD fog while shaders are active.
 
-Roxy *should* also be compatible with Sinytra Connector and Connector-loaded Fabric mods as of v0.1.6+.
+## Building
 
-Better Fog's native LOD fog is supported with its NeoForge 1.21.1 builds (2.3.0 and 2.6.0). Enable **Environmental Fog** in Voxy and **Voxy Fog** in Better Fog, then configure the fog in Better Fog's settings. Roxy adapts the external Voxy renderer to Better Fog's existing fog engine, retaining its biome, weather, cave, colour, and strength settings. Roxy's Distant Fog controls remain for Fog and No Man's Land. With an Iris shader pack active, the shader pack controls LOD fog.
+The two Forge targets have separate source directories under `versions/`, with shared build configuration at the root.
 
-Many major incompatibilities that are present with Voxy natively on Fabric will also remain so on NeoForge when using Roxy. Please be aware of this when reporting issues.
+```powershell
+.\gradlew.bat :1.20.1:build
+.\gradlew.bat :1.19.2:build
+```
 
-AMD GPUs using Mesa on Linux may show terrain-shaped gaps in shader-rendered water because of Mesa's Hyper-Z depth compression. Add `AMD_DEBUG=nohyperz` to the launcher's instance environment variables and restart the game.
+For a development client, supply the original Voxy jar or place it in the target's `runs/client/mods` directory:
 
-Roxy 0.4.1+ adds experimental macOS support. A separate patch bundle is required, found [here](Roxy-macOS-compat), with instructions on how to set up the patch for Prism or Modrinth launchers found [here](Roxy-macOS-compat/setup-guide.md).
+```powershell
+.\gradlew.bat :1.20.1:runClient "-ProxyVoxyJar=C:\path\voxy-0.2.16-beta+1.21.11.jar"
+```
 
-Please report any major incompatibilities or bugs, along with logs, on the [Github](https://github.com/RasaNovum/Roxy/issues).
+Artifacts are written to each version's `build/libs` directory. Install the main Roxy jar; the sources and Fabric shim jars are development outputs.
+
+Optional compatibility is limited to mods available for each target. The 1.20.1 port retains the applicable Create, Dynamic Trees, TFC, Chunky/Chunksmith, Power Grid, Colorwheel, and fog adapters. Integrations without a release for the target version are omitted.
 
 ## License
 
-MIT. This does not relicense Voxy; Voxy remains All Rights Reserved and is not redistributed.
+MIT. Bundled libraries retain their original licenses. Voxy remains All Rights Reserved and is supplied separately.

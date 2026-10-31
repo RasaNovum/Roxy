@@ -75,7 +75,7 @@ public final class RoxyClientWarnings {
                             .append(Component.literal(" in Voxy config!").withStyle(ChatFormatting.WHITE)),
                     Component.literal("This will cause no distant LoDs to render if enabled. Set this option to ")
                             .append(Component.literal("false").withStyle(ChatFormatting.GOLD))
-                            .append(Component.literal(" in config or in the Sodium video settings."))
+                            .append(Component.literal(" in config/voxy-config.json. Use the shader pack's fog controls with Oculus."))
             ));
         }
         boolean amdGpu = amdGpuDetected();
@@ -250,5 +250,3 @@ public final class RoxyClientWarnings {
         }
     }
 }
-
-

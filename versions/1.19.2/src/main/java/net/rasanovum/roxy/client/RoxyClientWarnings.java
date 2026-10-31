@@ -6,7 +6,6 @@ import com.google.gson.JsonArray;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.rasanovum.roxy.compat.RoxyBetterFogCompat;
 import net.rasanovum.roxy.loader.RoxyMacOSGraphics;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.loading.FMLPaths;
@@ -67,7 +66,7 @@ public final class RoxyClientWarnings {
         List<Warning> warnings = new ArrayList<>();
         Warning macWarning = macOSWarning(RoxyMacOSGraphics.startupStatus());
         if (macWarning != null) warnings.add(macWarning);
-        if (environmentalFogEnabled() && !RoxyBetterFogCompat.available()) {
+        if (environmentalFogEnabled()) {
             warnings.add(new Warning(
                     "environmental-fog",
                     Component.literal("use_environmental_fog").withStyle(ChatFormatting.YELLOW)
@@ -76,7 +75,7 @@ public final class RoxyClientWarnings {
                             .append(Component.literal(" in Voxy config!").withStyle(ChatFormatting.WHITE)),
                     Component.literal("This will cause no distant LoDs to render if enabled. Set this option to ")
                             .append(Component.literal("false").withStyle(ChatFormatting.GOLD))
-                            .append(Component.literal(" in config or in the Sodium video settings. Certain fog mods may allow you to re-enable this."))
+                            .append(Component.literal(" in config/voxy-config.json. Use the shader pack's fog controls with Oculus."))
             ));
         }
         boolean amdGpu = amdGpuDetected();
@@ -239,7 +238,6 @@ public final class RoxyClientWarnings {
         if (!json.has("dismissed_version") || !version.equals(json.get("dismissed_version").getAsString())) {
             return Set.of();
         }
-        // An old version-wide dismissal must not hide the new macOS setup warning.
         if (!json.has("dismissed_warning_ids")) return LEGACY_WARNING_IDS;
         Set<String> ids = new HashSet<>();
         json.getAsJsonArray("dismissed_warning_ids").forEach(id -> ids.add(id.getAsString()));
@@ -252,5 +250,3 @@ public final class RoxyClientWarnings {
         }
     }
 }
-
-
