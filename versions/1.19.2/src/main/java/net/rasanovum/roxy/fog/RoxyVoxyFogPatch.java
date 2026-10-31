@@ -2,8 +2,6 @@ package net.rasanovum.roxy.fog;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import net.rasanovum.roxy.compat.RoxyFogModCompat;
-import net.rasanovum.roxy.compat.RoxyBetterFogCompat;
 import java.lang.ref.WeakReference;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,7 +13,6 @@ public final class RoxyVoxyFogPatch {
     private static final String MINECRAFT_RENDER_SYSTEM = "com.mojang.blaze3d.systems.RenderSystem";
     private static final float NO_FOG = 1.0E9F;
     private static int extendedFogMode;
-    private static final RoxyWeatherFog WEATHER = new RoxyWeatherFog();
     private static WeakReference<Object> diagnosticRenderer = new WeakReference<>(null);
     private static int diagnosticCount;
     private static long nextDiagnostic;
@@ -43,7 +40,6 @@ public final class RoxyVoxyFogPatch {
         if (!"FOG_TERRAIN".equals(String.valueOf(fogMode))) return;
         extendedFogMode = 0;
         if (!noFluid) return;
-        if (RoxyBetterFogCompat.available()) return;
 
         Accessors current = getAccessors();
         if (current == null) return;
@@ -65,21 +61,11 @@ public final class RoxyVoxyFogPatch {
             Object pipeline = current.pipeline.get(renderer);
             if (pipeline != null && pipeline.getClass().getName().equals("me.cortex.voxy.client.core.NormalRenderPipeline")) {
                 float lodDistance = current.renderDistance.getFloat(config) * 512.0F;
-                boolean fogMod = RoxyFogModCompat.fogActive();
-                if (!fogMod && (originalStart < 0 || originalEnd < viewDistance - 0.01F)) {
+                if (originalStart < 0 || originalEnd < viewDistance - 0.01F) {
                     trace("preserved environmental baseline", originalStart, originalEnd, start, end, start, end, lodDistance);
                     return;
                 }
-                RoxyFogRange range = fogMod ? RoxyFogRange.extendModified(start, end, viewDistance, lodDistance)
-                        : RoxyFogRange.extend(originalStart, originalEnd, originalShape, start, end, shape, viewDistance, lodDistance);
-                if (range != null && RoxyFogModCompat.supportedModPresent()) {
-                    float voxyDistance = Math.round(lodDistance / 32.0F) * 32.0F;
-                    var settings = RoxyFogConfig.get();
-                    range = settings.apply(range, voxyDistance);
-                    float progress = RoxyWeatherFog.fallbackProgress(rain, thunder);
-                    if (fogMod) progress = RoxyFogModCompat.weatherProgress(partialTick, progress);
-                    range = WEATHER.apply(range, level, tick, settings.automatic ? progress : 0, settings.weatherRollIn, viewDistance);
-                }
+                RoxyFogRange range = RoxyFogRange.extend(originalStart, originalEnd, originalShape, start, end, shape, viewDistance, lodDistance);
                 if (range != null) {
                     FogSetter setter = getFogSetter();
                     if (setter == null) return;
@@ -113,49 +99,6 @@ public final class RoxyVoxyFogPatch {
 
     public static boolean hasExtendedFog() {
         return extendedFogMode != 0;
-    }
-
-    public static boolean optionsEnabled() {
-        Accessors current = getAccessors();
-        if (current == null) return false;
-        try {
-            Object config = current.config.get(null);
-            return config != null && (Boolean) current.renderingEnabled.invoke(config)
-                    && !current.environmentalFog.getBoolean(config);
-        } catch (ReflectiveOperationException | RuntimeException exception) {
-            return false;
-        }
-    }
-
-    public static float lodDistanceBlocks() {
-        Accessors current = getAccessors();
-        if (current == null) return 0.0F;
-        try {
-            Object config = current.config.get(null);
-            return config == null ? 0.0F : current.renderDistance.getFloat(config) * 512.0F;
-        } catch (ReflectiveOperationException | RuntimeException exception) {
-            return 0.0F;
-        }
-    }
-
-    public static boolean synchronizeWeatherColor() {
-        if (!RoxyFogModCompat.fogActive() || !optionsEnabled() || !RoxyFogConfig.get().automatic) return false;
-        return normalPipelineActive();
-    }
-
-    public static boolean fadeFogHorizon() {
-        return RoxyFogModCompat.fogHorizonActive() && optionsEnabled() && normalPipelineActive();
-    }
-
-    private static boolean normalPipelineActive() {
-        try {
-            Accessors current = getAccessors();
-            Object renderer = current.getNullable.invoke(null);
-            Object pipeline = renderer == null ? null : current.pipeline.get(renderer);
-            return pipeline != null && pipeline.getClass().getName().equals("me.cortex.voxy.client.core.NormalRenderPipeline");
-        } catch (ReflectiveOperationException | RuntimeException exception) {
-            return false;
-        }
     }
 
     public static float opacityLimit(float original) {

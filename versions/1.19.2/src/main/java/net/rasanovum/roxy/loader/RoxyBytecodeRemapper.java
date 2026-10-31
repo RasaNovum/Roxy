@@ -273,9 +273,11 @@ public final class RoxyBytecodeRemapper {
         output = patchVoxyNodeStore(output);
         output = patchVoxyAllocationList(output);
         output = patchVoxyAsyncNodeManager(output);
+        output = patchLegacySharedWorkerWake(output);
         output = patchVoxyTraversalRequestSubmission(output);
         output = patchVoxyNodeManagerRequests(output);
         output = patchVoxyClientLevelCallback(output);
+        output = patchChunkUnloadCallback(output);
         output = patchClientSessionStart(output);
         output = patchVoxyRenderGenerationService(output);
         output = patchVoxyRenderSystemCallback(output);
@@ -301,9 +303,11 @@ public final class RoxyBytecodeRemapper {
         output = patchVoxyVertexConsumer(output);
         output = patchVoxyLightMapHelper(output);
         output = patchVoxyIrisPipeline(output);
+        output = patchLegacyIrisConstructorCallbacks(output);
         output = patchLegacyIrisPipeline(output);
         output = patchVoxyIrisDepthOutput(output);
         output = patchVoxyIrisSamplers(output);
+        output = patchLegacyIrisSamplerInjection(output);
         output = patchVoxyIrisSamplerHolder(output);
         output = patchUnsupportedOculusUniforms(output);
         output = patchVoxyGsonCompatibility(output);
@@ -317,8 +321,55 @@ public final class RoxyBytecodeRemapper {
         output = patchMacOSGraphicsGuard(output);
         output = patchVoxyJomlMemoryAccess(output);
         output = patchFabricMetadata ? patchFabricMetadataAccess(output) : output;
+        output = RoxyInstanceLockPatch.patch(output);
         output = patchThirdPartyCompat(output);
         return relocateFabricLoaderApi(patchJava17Api(relocateEmbeddium(patchLegacyEmbeddium(patchStairModelAccess(patchEmbeddiumColorMixer(output))))));
+    }
+
+    private static byte[] patchLegacySharedWorkerWake(byte[] input) {
+        ClassReader reader = new ClassReader(input);
+        String manager = "me/cortex/voxy/common/thread/MultiThreadPrioritySemaphore";
+        String block = manager + "$Block";
+        if (!reader.getClassName().equals(manager)) return input;
+        ClassWriter writer = new ClassWriter(reader, 0);
+        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            private boolean poolFound;
+            private boolean wakeFound;
+
+            @Override
+            public FieldVisitor visitField(int access, String name, String descriptor, String signature, Object value) {
+                if (name.equals("pooledSemaphore") && descriptor.equals("Ljava/util/concurrent/Semaphore;")) poolFound = true;
+                return super.visitField(access, name, descriptor, signature, value);
+            }
+
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
+                if (name.equals("roxy$wakePending") && descriptor.equals("(L" + block + ";)V")) wakeFound = true;
+                return super.visitMethod(access, name, descriptor, signature, exceptions);
+            }
+
+            @Override
+            public void visitEnd() {
+                if (!poolFound) throw new IllegalStateException("Roxy: unsupported Voxy shared worker semaphore layout");
+                if (wakeFound) {
+                    super.visitEnd();
+                    return;
+                }
+                MethodVisitor method = super.visitMethod(Opcodes.ACC_PUBLIC, "roxy$wakePending", "(L" + block + ";)V", null, null);
+                method.visitCode();
+                method.visitVarInsn(Opcodes.ALOAD, 1);
+                method.visitFieldInsn(Opcodes.GETFIELD, block, "blockSemaphore", "Ljava/util/concurrent/Semaphore;");
+                method.visitVarInsn(Opcodes.ALOAD, 0);
+                method.visitFieldInsn(Opcodes.GETFIELD, manager, "pooledSemaphore", "Ljava/util/concurrent/Semaphore;");
+                method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/util/concurrent/Semaphore", "availablePermits", "()I", false);
+                method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/util/concurrent/Semaphore", "release", "(I)V", false);
+                method.visitInsn(Opcodes.RETURN);
+                method.visitMaxs(2, 2);
+                method.visitEnd();
+                super.visitEnd();
+            }
+        }, 0);
+        return writer.toByteArray();
     }
 
     private static byte[] patchLegacyIrisPipeline(byte[] input) {
@@ -350,13 +401,14 @@ public final class RoxyBytecodeRemapper {
     private static byte[] patchUnsupportedOculusUniforms(byte[] input) {
         ClassReader reader = new ClassReader(input);
         String name = reader.getClassName();
-        if (!name.equals(VOXY_IRIS_PIPELINE_DATA) && !name.equals(VOXY_IRIS_PIPELINE_DATA + "$4")) return input;
+        if (!name.equals(VOXY_IRIS_PIPELINE_DATA) && !name.equals(VOXY_IRIS_PIPELINE_DATA + "$1")
+                && !name.equals(VOXY_IRIS_PIPELINE_DATA + "$4")) return input;
         org.objectweb.asm.tree.ClassNode node = new org.objectweb.asm.tree.ClassNode();
         reader.accept(node, 0);
         String missing = "net/irisshaders/iris/uniforms/custom/cached/Int3VectorCachedUniform";
         node.methods.removeIf(method -> method.desc.contains(missing));
         for (var method : node.methods) {
-            if (method.name.startsWith("lambda$createWriter$")) {
+            if (method.name.startsWith("lambda$createWriter$") || method.name.equals("lambda$uniform3f$4")) {
                 for (var instruction = method.instructions.getFirst(); instruction != null;) {
                     var next = instruction.getNext();
                     if (instruction instanceof org.objectweb.asm.tree.TypeInsnNode cast
@@ -435,6 +487,24 @@ public final class RoxyBytecodeRemapper {
         ClassWriter writer = new ClassWriter(reader, 0);
         reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
             @Override
+            public void visitEnd() {
+                if (reader.getClassName().equals(VOXY_IRIS_PIPELINE_DATA)) {
+                    MethodVisitor method = super.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC,
+                            "roxy$flippedAfterPrepare",
+                            "(Lnet/irisshaders/iris/pipeline/IrisRenderingPipeline;)Lcom/google/common/collect/ImmutableSet;",
+                            null, null);
+                    method.visitCode();
+                    method.visitVarInsn(Opcodes.ALOAD, 0);
+                    method.visitMethodInsn(Opcodes.INVOKESTATIC, "net/rasanovum/roxy/bridge/RoxyOculusBridge",
+                            "flippedAfterPrepare", "(Ljava/lang/Object;)Lcom/google/common/collect/ImmutableSet;", false);
+                    method.visitInsn(Opcodes.ARETURN);
+                    method.visitMaxs(1, 1);
+                    method.visitEnd();
+                }
+                super.visitEnd();
+            }
+
+            @Override
             public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
                 return new MethodVisitor(Opcodes.ASM9, super.visitMethod(access, name, descriptor, signature, exceptions)) {
                     @Override
@@ -457,7 +527,7 @@ public final class RoxyBytecodeRemapper {
                             return;
                         }
                         if (opcode == Opcodes.GETSTATIC && owner.equals("net/minecraft/class_3560$class_8530") && field.equals("field_44726")) {
-                            super.visitInsn(Opcodes.ACONST_NULL);
+                            super.visitFieldInsn(Opcodes.GETSTATIC, "java/lang/Boolean", "TRUE", "Ljava/lang/Boolean;");
                             return;
                         }
                         super.visitFieldInsn(opcode, owner, field, desc);
@@ -465,6 +535,24 @@ public final class RoxyBytecodeRemapper {
 
                     @Override
                     public void visitMethodInsn(int opcode, String owner, String method, String desc, boolean isInterface) {
+                        if (reader.getClassName().equals(VOXY_IRIS_PIPELINE_DATA) && name.equals("createUniformSet")
+                                && opcode == Opcodes.INVOKESTATIC
+                                && owner.equals("net/irisshaders/iris/uniforms/CommonUniforms")
+                                && method.equals("addDynamicUniforms")) {
+                            super.visitMethodInsn(opcode, owner, method, desc, isInterface);
+                            super.visitVarInsn(Opcodes.ALOAD, 4);
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, "net/rasanovum/roxyhost/RoxyLegacyUniformBridge",
+                                    "registerRelativeEyePosition", "(Ljava/lang/Object;)V", false);
+                            return;
+                        }
+                        if (opcode == Opcodes.INVOKEINTERFACE && owner.equals("net/irisshaders/iris/gl/uniform/UniformHolder")
+                                && method.equals("uniformMatrix")
+                                && desc.equals("(Lnet/irisshaders/iris/gl/uniform/UniformUpdateFrequency;Ljava/lang/String;Ljava/util/function/Supplier;)Lnet/irisshaders/iris/gl/uniform/UniformHolder;")) {
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, "net/rasanovum/roxyhost/RoxyLegacyUniformBridge",
+                                    "matrixSupplier", "(Ljava/util/function/Supplier;)Ljava/util/function/Supplier;", false);
+                            super.visitMethodInsn(opcode, owner, method, desc, isInterface);
+                            return;
+                        }
                         if (owner.equals("com/mojang/blaze3d/vertex/PoseStack") && method.equals("method_46416") && desc.equals("(FFF)V")) {
                             super.visitMethodInsn(Opcodes.INVOKESTATIC, "net/rasanovum/roxyhost/RoxyLegacyMatrixBridge", "translate",
                                     "(Lcom/mojang/blaze3d/vertex/PoseStack;FFF)V", false);
@@ -503,6 +591,14 @@ public final class RoxyBytecodeRemapper {
                             super.visitInsn(Opcodes.POP);
                             super.visitMethodInsn(Opcodes.INVOKESTATIC, MINECRAFT, "getInstance", "()L" + MINECRAFT + ";", false);
                             super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, MINECRAFT, "getCurrentServer", desc, false);
+                            return;
+                        }
+                        if (reader.getClassName().equals("me/cortex/voxy/common/world/service/VoxelIngestService")
+                                && owner.equals("net/minecraft/world/level/lighting/LayerLightEventListener")
+                                && method.equals("getDataLayerData")
+                                && desc.equals("(Lnet/minecraft/core/SectionPos;)Lnet/minecraft/world/level/chunk/DataLayer;")) {
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, "net/rasanovum/roxyhost/RoxyLegacyLightBridge", "snapshot",
+                                    "(Lnet/minecraft/world/level/lighting/LayerLightEventListener;Lnet/minecraft/core/SectionPos;)Lnet/minecraft/world/level/chunk/DataLayer;", false);
                             return;
                         }
                         if (owner.equals("net/minecraft/world/level/lighting/LevelLightEngine") && method.equals("method_51560")
@@ -633,6 +729,138 @@ public final class RoxyBytecodeRemapper {
             }
         }, 0);
         return writer.toByteArray();
+    }
+
+    private static byte[] patchChunkUnloadCallback(byte[] input) {
+        ClassReader reader = new ClassReader(input);
+        if (!reader.getClassName().equals("me/cortex/voxy/client/mixin/minecraft/MixinClientChunkCache")) return input;
+        org.objectweb.asm.tree.ClassNode node = new org.objectweb.asm.tree.ClassNode();
+        reader.accept(node, ClassReader.SKIP_FRAMES);
+        boolean found = false;
+        for (var method : node.methods) {
+            if (!method.name.equals("voxy$captureChunkBeforeUnload")) continue;
+            if (!method.desc.equals("(Lnet/minecraft/world/level/ChunkPos;Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V"))
+                throw new IllegalStateException("Roxy: unsupported Voxy chunk unload callback descriptor " + method.desc);
+            found = true;
+            method.desc = "(IILorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V";
+            method.localVariables = null;
+            method.parameters = null;
+            method.visibleParameterAnnotations = null;
+            method.invisibleParameterAnnotations = null;
+            for (var instruction = method.instructions.getFirst(); instruction != null; instruction = instruction.getNext()) {
+                if (instruction instanceof org.objectweb.asm.tree.VarInsnNode variable && variable.var >= 2) variable.var++;
+            }
+            int converted = 0;
+            for (var instruction = method.instructions.getFirst(); instruction != null;) {
+                var next = instruction.getNext();
+                if (instruction instanceof org.objectweb.asm.tree.VarInsnNode variable
+                        && variable.getOpcode() == Opcodes.ALOAD && variable.var == 1) {
+                    var after = nextReal(variable.getNext());
+                    if (!(after instanceof org.objectweb.asm.tree.FieldInsnNode field)
+                            || field.getOpcode() != Opcodes.GETFIELD
+                            || !field.owner.equals("net/minecraft/world/level/ChunkPos")
+                            || !field.desc.equals("I") || !(field.name.equals("x") || field.name.equals("z")))
+                        throw new IllegalStateException("Roxy: unsupported Voxy chunk unload coordinate access");
+                    method.instructions.set(variable, new org.objectweb.asm.tree.VarInsnNode(Opcodes.ILOAD,
+                            field.name.equals("x") ? 1 : 2));
+                    next = field.getNext();
+                    method.instructions.remove(field);
+                    converted++;
+                }
+                instruction = next;
+            }
+            if (converted != 2) throw new IllegalStateException("Roxy: unsupported Voxy chunk unload coordinate count " + converted);
+        }
+        if (!found) throw new IllegalStateException("Roxy: Voxy chunk unload callback is missing");
+        ClassWriter writer = new RoxyClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        node.accept(writer);
+        return writer.toByteArray();
+    }
+
+    private static byte[] patchLegacyIrisConstructorCallbacks(byte[] input) {
+        ClassReader reader = new ClassReader(input);
+        String programMixin = "me/cortex/voxy/client/mixin/iris/MixinProgramSet";
+        if (!reader.getClassName().equals(programMixin) && !reader.getClassName().equals(VOXY_IRIS_PIPELINE_MIXIN)) return input;
+        org.objectweb.asm.tree.ClassNode node = new org.objectweb.asm.tree.ClassNode();
+        reader.accept(node, 0);
+        String program = "net/irisshaders/iris/shaderpack/programs/ProgramSet";
+        String pipeline = "net/irisshaders/iris/pipeline/IrisRenderingPipeline";
+        String printer = "net/irisshaders/iris/pipeline/transform/ShaderPrinter";
+        String source = "net/irisshaders/iris/shaderpack/programs/ComputeSource";
+        String stage = "net/irisshaders/iris/shaderpack/texture/TextureStage";
+        String compute = "net/irisshaders/iris/gl/program/ComputeProgram";
+        String callback = "Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;";
+        for (var method : node.methods) {
+            if (!method.name.equals("voxy$injectPatchMaker") && !method.name.equals("voxy$injectPatchDataStore")
+                    && !method.name.equals("voxy$injectPipeline")) continue;
+            if (method.visibleAnnotations == null || !method.visibleAnnotations.removeIf(a -> a.desc.equals(INJECT)))
+                throw new IllegalStateException("Roxy: missing Voxy Iris constructor callback " + method.name);
+            method.visibleAnnotations.add(new org.objectweb.asm.tree.AnnotationNode("Lorg/spongepowered/asm/mixin/Unique;"));
+        }
+        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        node.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public void visitEnd() {
+                if (node.name.equals(programMixin)) {
+                    String args = "Lnet/irisshaders/iris/shaderpack/include/AbsolutePackPath;Ljava/util/function/Function;"
+                            + "Lnet/irisshaders/iris/shaderpack/properties/ShaderProperties;Lnet/irisshaders/iris/shaderpack/ShaderPack;";
+                    MethodVisitor method = super.visitMethod(Opcodes.ACC_PRIVATE, "roxy$redirectLocateDirectives",
+                            "(L" + program + ";" + args + ")V", null, null);
+                    addIrisConstructorRedirect(method, "L" + program + ";locateDirectives()V");
+                    method.visitCode();
+                    method.visitVarInsn(Opcodes.ALOAD, 0);
+                    for (int i = 2; i <= 5; i++) method.visitVarInsn(Opcodes.ALOAD, i);
+                    method.visitInsn(Opcodes.ACONST_NULL);
+                    method.visitMethodInsn(Opcodes.INVOKESPECIAL, node.name, "voxy$injectPatchMaker", "(" + args + callback + ")V", false);
+                    method.visitVarInsn(Opcodes.ALOAD, 1);
+                    method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, program, "locateDirectives", "()V", false);
+                    method.visitInsn(Opcodes.RETURN);
+                    method.visitMaxs(0, 0);
+                    method.visitEnd();
+                } else {
+                    String programArg = "L" + program + ";";
+                    MethodVisitor reset = super.visitMethod(Opcodes.ACC_PRIVATE, "roxy$redirectShaderPrinterReset", "(" + programArg + ")V", null, null);
+                    addIrisConstructorRedirect(reset, "L" + printer + ";resetPrintState()V");
+                    reset.visitCode();
+                    reset.visitMethodInsn(Opcodes.INVOKESTATIC, printer, "resetPrintState", "()V", false);
+                    reset.visitVarInsn(Opcodes.ALOAD, 0);
+                    reset.visitVarInsn(Opcodes.ALOAD, 1);
+                    reset.visitInsn(Opcodes.ACONST_NULL);
+                    reset.visitMethodInsn(Opcodes.INVOKESPECIAL, node.name, "voxy$injectPatchDataStore", "(" + programArg + callback + ")V", false);
+                    reset.visitInsn(Opcodes.RETURN);
+                    reset.visitMaxs(0, 0);
+                    reset.visitEnd();
+                    String targetDesc = "([L" + source + ";" + programArg + "L" + stage + ";)[L" + compute + ";";
+                    MethodVisitor setup = super.visitMethod(Opcodes.ACC_PRIVATE, "roxy$redirectCreateSetupComputes",
+                            "(L" + pipeline + ";[L" + source + ";" + programArg + "L" + stage + ";" + programArg + ")[L" + compute + ";", null, null);
+                    addIrisConstructorRedirect(setup, "L" + pipeline + ";createSetupComputes" + targetDesc);
+                    setup.visitCode();
+                    setup.visitVarInsn(Opcodes.ALOAD, 0);
+                    setup.visitVarInsn(Opcodes.ALOAD, 5);
+                    setup.visitInsn(Opcodes.ACONST_NULL);
+                    setup.visitMethodInsn(Opcodes.INVOKESPECIAL, node.name, "voxy$injectPipeline", "(" + programArg + callback + ")V", false);
+                    for (int i = 1; i <= 4; i++) setup.visitVarInsn(Opcodes.ALOAD, i);
+                    setup.visitMethodInsn(Opcodes.INVOKEVIRTUAL, pipeline, "createSetupComputes", targetDesc, false);
+                    setup.visitInsn(Opcodes.ARETURN);
+                    setup.visitMaxs(0, 0);
+                    setup.visitEnd();
+                }
+                super.visitEnd();
+            }
+        });
+        return writer.toByteArray();
+    }
+
+    private static void addIrisConstructorRedirect(MethodVisitor method, String target) {
+        AnnotationVisitor redirect = method.visitAnnotation(REDIRECT, true);
+        AnnotationVisitor methods = redirect.visitArray("method");
+        methods.visit(null, "<init>");
+        methods.visitEnd();
+        AnnotationVisitor at = redirect.visitAnnotation("at", AT);
+        at.visit("value", "INVOKE");
+        at.visit("target", target);
+        at.visitEnd();
+        redirect.visitEnd();
     }
 
     private static byte[] patchThirdPartyCompat(byte[] input) {
@@ -843,6 +1071,15 @@ public final class RoxyBytecodeRemapper {
 
             @Override
             public Object mapValue(Object value) {
+                if (value instanceof org.objectweb.asm.Handle handle
+                        && handle.getTag() == Opcodes.H_INVOKEVIRTUAL
+                        && handle.getOwner().equals("net/irisshaders/iris/pipeline/IrisRenderingPipeline")
+                        && handle.getName().equals("getFlippedAfterPrepare")
+                        && handle.getDesc().equals("()Lcom/google/common/collect/ImmutableSet;")) {
+                    return new org.objectweb.asm.Handle(Opcodes.H_INVOKESTATIC,
+                            VOXY_IRIS_PIPELINE_DATA, "roxy$flippedAfterPrepare",
+                            mapMethodDesc("(Lnet/irisshaders/iris/pipeline/IrisRenderingPipeline;)Lcom/google/common/collect/ImmutableSet;"), false);
+                }
                 if (value instanceof String text) {
                     return text.replace("net/irisshaders/iris/pipeline/IrisRenderingPipeline", "net/coderbot/iris/pipeline/newshader/NewWorldRenderingPipeline")
                             .replace("net/irisshaders/iris/pipeline/transform/ShaderPrinter", "net/coderbot/iris/pipeline/ShaderPrinter")
@@ -1187,8 +1424,7 @@ public final class RoxyBytecodeRemapper {
                                 super.visitInsn(Opcodes.SWAP);
                                 super.visitMethodInsn(Opcodes.INVOKESTATIC, "net/rasanovum/roxy/fog/RoxyVoxyFogPatch", "shaderMode", "(F)F", false);
                             }
-                            super.visitMethodInsn(Opcodes.INVOKESTATIC,
-                                    "net/rasanovum/roxy/compat/RoxyBetterFogCompat", "glUniform4f", "(IFFFF)V", false);
+                            super.visitMethodInsn(opcode, owner, called, desc, itf);
                             matches[2]++;
                             return;
                         }
@@ -1379,14 +1615,16 @@ public final class RoxyBytecodeRemapper {
                         } else if (opcode == Opcodes.GETSTATIC
                                 && owner.equals(RENDER_TYPE)
                                 && descriptor.equals("L" + RENDER_TYPE + ";")) {
-                            String mappedName = switch (name) {
-                                case "field_60923" -> "SOLID";
-                                case "field_60925" -> "CUTOUT";
-                                case "field_60926" -> "TRANSLUCENT";
-                                case "field_60927" -> "TRIPWIRE";
-                                default -> name;
+                            String method = switch (name) {
+                                case "field_60923", "SOLID" -> "solid";
+                                case "field_60925", "CUTOUT" -> "cutout";
+                                case "field_60926", "TRANSLUCENT" -> "translucent";
+                                case "field_60927", "TRIPWIRE" -> "tripwire";
+                                case "CUTOUT_MIPPED" -> "cutoutMipped";
+                                default -> null;
                             };
-                            super.visitFieldInsn(opcode, owner, mappedName, descriptor);
+                            if (method == null) super.visitFieldInsn(opcode, owner, name, descriptor);
+                            else super.visitMethodInsn(Opcodes.INVOKESTATIC, owner, method, "()" + descriptor, false);
                         } else {
                             super.visitFieldInsn(opcode, owner, name, descriptor);
                         }
@@ -1920,6 +2158,47 @@ public final class RoxyBytecodeRemapper {
                         };
                     }
                 };
+            }
+        }, 0);
+        return writer.toByteArray();
+    }
+
+    private static byte[] patchLegacyIrisSamplerInjection(byte[] input) {
+        ClassReader reader = new ClassReader(input);
+        if (!reader.getClassName().equals("me/cortex/voxy/client/mixin/iris/MixinIrisSamplers")) return input;
+        ClassWriter writer = new RoxyClassWriter(reader, ClassWriter.COMPUTE_FRAMES);
+        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            private boolean found;
+            @Override public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
+                if (name.equals("voxy$injectSamplers")) { found = true; return null; }
+                return super.visitMethod(access, name, descriptor, signature, exceptions);
+            }
+            @Override public void visitEnd() {
+                if (!found) throw new IllegalStateException("Unsupported Voxy Iris sampler injection");
+                String holder = "net/coderbot/iris/gl/sampler/SamplerHolder";
+                String pipeline = "net/coderbot/iris/pipeline/WorldRenderingPipeline";
+                String concrete = "net/coderbot/iris/pipeline/newshader/NewWorldRenderingPipeline";
+                MethodVisitor method = super.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC,
+                        "voxy$injectSamplers", "(L" + holder + ";L" + pipeline + ";"
+                                + "Lnet/minecraft/client/renderer/texture/AbstractTexture;"
+                                + "Lnet/coderbot/iris/gbuffer_overrides/matching/InputAvailability;"
+                                + "Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V", null, null);
+                addInjectAnnotation(method, "addLevelSamplers", "RETURN", null, false);
+                method.visitCode();
+                Label done = new Label();
+                method.visitVarInsn(Opcodes.ALOAD, 1);
+                method.visitTypeInsn(Opcodes.INSTANCEOF, concrete);
+                method.visitJumpInsn(Opcodes.IFEQ, done);
+                method.visitVarInsn(Opcodes.ALOAD, 1);
+                method.visitTypeInsn(Opcodes.CHECKCAST, concrete);
+                method.visitVarInsn(Opcodes.ALOAD, 0);
+                method.visitMethodInsn(Opcodes.INVOKESTATIC, "me/cortex/voxy/client/iris/VoxySamplers", "addSamplers",
+                        "(L" + concrete + ";L" + holder + ";)V", false);
+                method.visitLabel(done);
+                method.visitInsn(Opcodes.RETURN);
+                method.visitMaxs(0, 0);
+                method.visitEnd();
+                super.visitEnd();
             }
         }, 0);
         return writer.toByteArray();
@@ -2734,6 +3013,8 @@ public final class RoxyBytecodeRemapper {
         String descriptor = "(L" + BAKED_QUAD + ";I)L" + VOXY_VERTEX_CONSUMER + ";";
         ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
         reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            private final Set<String> methods = new HashSet<>();
+
             @Override
             public MethodVisitor visitMethod(
                     int access,
@@ -2742,6 +3023,7 @@ public final class RoxyBytecodeRemapper {
                     String signature,
                     String[] exceptions
             ) {
+                methods.add(name + methodDescriptor);
                 if (!name.equals("quad") || !methodDescriptor.equals(descriptor)) {
                     return super.visitMethod(access, name, methodDescriptor, signature, exceptions);
                 }
@@ -2763,6 +3045,56 @@ public final class RoxyBytecodeRemapper {
                 method.visitMaxs(0, 0);
                 method.visitEnd();
                 return null;
+            }
+
+            @Override
+            public void visitEnd() {
+                String consumer = "Lcom/mojang/blaze3d/vertex/VertexConsumer;";
+                String implementation = "L" + VOXY_VERTEX_CONSUMER + ";";
+                if (!methods.contains("vertex(DDD)" + consumer)) {
+                    MethodVisitor method = super.visitMethod(Opcodes.ACC_PUBLIC, "vertex", "(DDD)" + consumer, null, null);
+                    method.visitCode();
+                    method.visitVarInsn(Opcodes.ALOAD, 0);
+                    for (int index : new int[]{1, 3, 5}) {
+                        method.visitVarInsn(Opcodes.DLOAD, index);
+                        method.visitInsn(Opcodes.D2F);
+                    }
+                    method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, VOXY_VERTEX_CONSUMER, "addVertex", "(FFF)" + implementation, false);
+                    method.visitInsn(Opcodes.ARETURN);
+                    method.visitMaxs(0, 0);
+                    method.visitEnd();
+                }
+                if (!methods.contains("overlayCoords(II)" + consumer)) {
+                    MethodVisitor method = super.visitMethod(Opcodes.ACC_PUBLIC, "overlayCoords", "(II)" + consumer, null, null);
+                    method.visitCode();
+                    method.visitVarInsn(Opcodes.ALOAD, 0);
+                    method.visitVarInsn(Opcodes.ILOAD, 1);
+                    method.visitVarInsn(Opcodes.ILOAD, 2);
+                    method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, VOXY_VERTEX_CONSUMER, "setUv1", "(II)" + implementation, false);
+                    method.visitInsn(Opcodes.ARETURN);
+                    method.visitMaxs(0, 0);
+                    method.visitEnd();
+                }
+                if (!methods.contains("defaultColor(IIII)V")) {
+                    MethodVisitor method = super.visitMethod(Opcodes.ACC_PUBLIC, "defaultColor", "(IIII)V", null, null);
+                    method.visitCode();
+                    method.visitVarInsn(Opcodes.ALOAD, 0);
+                    for (int index = 1; index <= 4; index++) method.visitVarInsn(Opcodes.ILOAD, index);
+                    method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, VOXY_VERTEX_CONSUMER, "setColor", "(IIII)" + implementation, false);
+                    method.visitInsn(Opcodes.POP);
+                    method.visitInsn(Opcodes.RETURN);
+                    method.visitMaxs(0, 0);
+                    method.visitEnd();
+                }
+                for (String name : new String[]{"endVertex", "unsetDefaultColor"}) {
+                    if (methods.contains(name + "()V")) continue;
+                    MethodVisitor method = super.visitMethod(Opcodes.ACC_PUBLIC, name, "()V", null, null);
+                    method.visitCode();
+                    method.visitInsn(Opcodes.RETURN);
+                    method.visitMaxs(0, 0);
+                    method.visitEnd();
+                }
+                super.visitEnd();
             }
         }, 0);
         return writer.toByteArray();

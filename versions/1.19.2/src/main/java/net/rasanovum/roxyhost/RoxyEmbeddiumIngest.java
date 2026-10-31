@@ -36,16 +36,33 @@ public final class RoxyEmbeddiumIngest {
         }
     }
 
-    public static void ingestChunk(ClientLevel world, int x, int z) {
+    public static boolean ingestChunk(ClientLevel world, int x, int z) {
         try {
             Object renderer = renderer(world);
-            if (renderer == null) return;
+            if (renderer == null) return false;
             Access current = access(renderer);
-            if (!current.ingestEnabled.getBoolean(current.config)) return;
+            if (!current.ingestEnabled.getBoolean(current.config)) return false;
             ChunkAccess chunk = world.getChunk(x, z, ChunkStatus.FULL, false);
-            if (chunk instanceof LevelChunk full) current.ingestChunk.invoke(null, full);
+            return chunk instanceof LevelChunk full && Boolean.TRUE.equals(current.ingestChunk.invoke(null, full));
         } catch (ReflectiveOperationException | LinkageError | RuntimeException failure) {
             warn(failure);
+            return false;
+        }
+    }
+
+    public static boolean lightReady(ChunkTracker tracker, int x, int z) {
+        try {
+            Field field = trackerFlags;
+            if (field == null) {
+                field = ChunkTracker.class.getDeclaredField("single");
+                field.setAccessible(true);
+                trackerFlags = field;
+            }
+            Long2IntOpenHashMap flags = (Long2IntOpenHashMap) field.get(tracker);
+            return (flags.getOrDefault(ChunkPos.asLong(x, z), 0) & 3) == 3;
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException failure) {
+            warn(failure);
+            return false;
         }
     }
 
@@ -55,14 +72,7 @@ public final class RoxyEmbeddiumIngest {
             if (renderer == null) return;
             Access current = access(renderer);
             if (!current.ingestEnabled.getBoolean(current.config)) return;
-            Field field = trackerFlags;
-            if (field == null) {
-                field = ChunkTracker.class.getDeclaredField("single");
-                field.setAccessible(true);
-                trackerFlags = field;
-            }
-            Long2IntOpenHashMap flags = (Long2IntOpenHashMap) field.get(tracker);
-            if ((flags.getOrDefault(ChunkPos.asLong(x, z), 0) & 3) != 3) return;
+            if (!lightReady(tracker, x, z)) return;
             ChunkAccess chunk = world.getChunk(x, z, ChunkStatus.FULL, false);
             if (!(chunk instanceof LevelChunk full)) return;
             LevelChunkSection[] sections = full.getSections();
@@ -71,8 +81,8 @@ public final class RoxyEmbeddiumIngest {
             Object engine = current.getEngine.invoke(renderer);
             if (engine == null) return;
             SectionPos pos = SectionPos.of(x, y, z);
-            DataLayer block = world.getLightEngine().getLayerListener(LightLayer.BLOCK).getDataLayerData(pos);
-            DataLayer sky = world.getLightEngine().getLayerListener(LightLayer.SKY).getDataLayerData(pos);
+            DataLayer block = RoxyLegacyLightBridge.snapshot(world.getLightEngine().getLayerListener(LightLayer.BLOCK), pos);
+            DataLayer sky = RoxyLegacyLightBridge.snapshot(world.getLightEngine().getLayerListener(LightLayer.SKY), pos);
             current.ingestSection.invoke(null, engine, sections[index], x, y, z,
                     block == null ? null : block.copy(), sky == null ? null : sky.copy());
         } catch (ReflectiveOperationException | LinkageError | RuntimeException failure) {

@@ -33,7 +33,7 @@ public abstract class RoxyGameRendererMixin {
     public Matrix4f roxy$getProjectionMatrix(float fov) {
         java.nio.FloatBuffer values = java.nio.FloatBuffer.allocate(16);
         getProjectionMatrix((double) fov).store(values);
-        return new Matrix4f().set(values);
+        return new Matrix4f().set(values.array());
     }
 
     @Inject(method = "takeAutoScreenshot", at = @At("HEAD"), cancellable = true)

@@ -20,6 +20,6 @@ public final class RoxyLegacyMatrixBridge {
     public static Matrix4f pose(PoseStack.Pose pose) {
         java.nio.FloatBuffer values = java.nio.FloatBuffer.allocate(16);
         pose.pose().store(values);
-        return new Matrix4f().set(values);
+        return new Matrix4f().set(values.array());
     }
 }

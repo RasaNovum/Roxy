@@ -12,15 +12,11 @@
     "RoxyShaderResourceMixin",
     "RoxySoftwareRasterizerMixin",
     "RoxyFogRendererMixin",
-    "RoxyBetterFogVoxyBridgeMixin",
-    "RoxyFogWeatherMixin",
-    "RoxyFogDawnMixin",
-    "RoxyFogHorizonMixin",
     "RoxyGameRendererMixin",
-    "RoxyGPUBoosterConfigMixin",
     "RoxyIrisRenderTargetMixin",
     "RoxyIrisLevelRendererMixin",
-    "RoxyEmbeddiumSectionMixin"
+    "RoxyEmbeddiumSectionMixin",
+    "RoxyEmbeddiumWorkerMixin"
   ],
   "server": [],
   "injectors": {

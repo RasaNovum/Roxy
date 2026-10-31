@@ -4,7 +4,6 @@ import org.lwjgl.opengl.GL11;
 import org.lwjgl.opengl.GL15C;
 import org.lwjgl.opengl.GL30C;
 
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 public final class RoxyTextureBridge {
@@ -29,8 +28,8 @@ public final class RoxyTextureBridge {
                     .invoke(textureManager, location);
 
             int textureId = (Integer) texture.getClass().getMethod("getId").invoke(texture);
-            int width = readDimension(texture, "width", "getWidth");
-            int height = readDimension(texture, "height", "getHeight");
+            int width = textureDimension(textureId, GL11.GL_TEXTURE_WIDTH);
+            int height = textureDimension(textureId, GL11.GL_TEXTURE_HEIGHT);
             if (width <= 0 || height <= 0) {
                 throw new IllegalStateException("Block atlas has invalid dimensions: " + width + "x" + height);
             }
@@ -79,16 +78,13 @@ public final class RoxyTextureBridge {
         }
     }
 
-    private static int readDimension(Object texture, String fieldName, String methodName)
-            throws ReflectiveOperationException {
+    private static int textureDimension(int textureId, int parameter) {
+        int previous = GL11.glGetInteger(GL11.GL_TEXTURE_BINDING_2D);
         try {
-            Field field = texture.getClass().getDeclaredField(fieldName);
-            field.setAccessible(true);
-            return field.getInt(texture);
-        } catch (NoSuchFieldException ignored) {
-            Method method = texture.getClass().getDeclaredMethod(methodName);
-            method.setAccessible(true);
-            return (Integer) method.invoke(texture);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, textureId);
+            return GL11.glGetTexLevelParameteri(GL11.GL_TEXTURE_2D, 0, parameter);
+        } finally {
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, previous);
         }
     }
 

@@ -54,9 +54,9 @@ public final class RoxyBakedQuadBridge {
             Throwable cause = exception.getCause();
             if (cause instanceof RuntimeException runtime) throw runtime;
             if (cause instanceof Error error) throw error;
-            throw new IllegalStateException("Unable to write a 1.21.1 BakedQuad", cause);
+            throw new IllegalStateException("Unable to write a 1.19.2 BakedQuad", cause);
         } catch (ReflectiveOperationException | RuntimeException exception) {
-            throw new IllegalStateException("Unable to write a 1.21.1 BakedQuad", exception);
+            throw new IllegalStateException("Unable to write a 1.19.2 BakedQuad", exception);
         }
     }
 
@@ -64,10 +64,7 @@ public final class RoxyBakedQuadBridge {
             throws ReflectiveOperationException {
         Object sprite = findMethod(quadType, "getSprite").invoke(quad);
         if (sprite == null) return false;
-        Object contents = findMethod(sprite.getClass(), "contents").invoke(sprite);
-        if (contents == null) return false;
-        Field animatedTexture = findField(contents.getClass(), "animatedTexture");
-        return animatedTexture.get(contents) != null;
+        return findMethod(sprite.getClass(), "getAnimationTicker").invoke(sprite) != null;
     }
 
     private static Method findMethod(Class<?> type, String name, Class<?>... parameters)

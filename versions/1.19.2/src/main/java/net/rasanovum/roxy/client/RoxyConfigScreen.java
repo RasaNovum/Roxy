@@ -3,6 +3,11 @@ package net.rasanovum.roxy.client;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
 import java.util.Locale;
 import java.util.function.DoubleConsumer;
 import java.util.function.DoubleSupplier;
@@ -13,12 +18,13 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.rasanovum.roxy.compat.RoxyVoxyRendererReloadCompat;
-import net.rasanovum.roxy.fog.RoxyFogConfig;
+import net.rasanovum.roxy.patch.RoxyVoxyRenderPatch;
 
 public final class RoxyConfigScreen extends Screen {
     private final Screen parent;
     private final Object config;
     private final List<Field> fields = new ArrayList<>();
+    private final Map<String, Object> initialValues = new HashMap<>();
     private int page;
     private boolean changed;
 
@@ -27,10 +33,12 @@ public final class RoxyConfigScreen extends Screen {
         this.parent = parent;
         this.config = config;
         for (String name : List.of("enabled", "enableRendering", "ingestEnabled", "sectionRenderDistance",
-                "serviceThreads", "subDivisionSize", "useEnvironmentalFog", "dontUseSodiumBuilderThreads", "ssaoMode")) {
+                "serviceThreads", "subDivisionSize", "dontUseSodiumBuilderThreads", "ssaoMode")) {
             try {
-                fields.add(config.getClass().getField(name));
-            } catch (NoSuchFieldException exception) {
+                Field field = config.getClass().getField(name);
+                fields.add(field);
+                initialValues.put(name, field.get(config));
+            } catch (NoSuchFieldException | IllegalAccessException exception) {
                 throw new IllegalStateException("Missing Voxy setting " + name, exception);
             }
         }
@@ -65,36 +73,29 @@ public final class RoxyConfigScreen extends Screen {
                         button.setMessage(label(field));
                     }).bounds(x, y, 310, 20).build());
                 } else {
-                    double minimum = name.equals("subDivisionSize") ? 28 : 1;
+                    double minimum = switch (name) {
+                        case "subDivisionSize" -> 28;
+                        case "sectionRenderDistance" -> 20;
+                        default -> 1;
+                    };
                     double maximum = switch (name) {
                         case "serviceThreads" -> Math.max(1, Runtime.getRuntime().availableProcessors());
                         case "subDivisionSize" -> 256;
-                        default -> 512;
+                        default -> 2048;
                     };
                     addRenderableWidget(new NumberSlider(x, y, title(field), minimum, maximum,
-                            () -> ((Number) read(field)).doubleValue(), value -> {
-                                if (field.getType() == int.class) write(field, (int) value);
+                            name.equals("sectionRenderDistance") ? 2 : 1,
+                            () -> ((Number) read(field)).doubleValue() * (name.equals("sectionRenderDistance") ? 32 : 1), value -> {
+                                if (name.equals("sectionRenderDistance")) write(field, (float) (value / 32));
+                                else if (field.getType() == int.class) write(field, (int) value);
                                 else write(field, (float) value);
                             }));
                 }
                 y += 23;
             }
         }
-        if (page == 1) {
-            RoxyFogConfig.Settings fog = RoxyFogConfig.get();
-            addRenderableWidget(RoxyButton.builder(Component.literal("Automatic fog: " + fog.automatic), button -> {
-                fog.automatic = !fog.automatic;
-                changed = true;
-                button.setMessage(Component.literal("Automatic fog: " + fog.automatic));
-            }).bounds(x, y, 310, 20).build());
-            y += 23;
-            addRenderableWidget(new NumberSlider(x, y, "Fog start (chunks)", 0, 511,
-                    () -> fog.start / 16.0, value -> { fog.start = (int) value * 16; changed = true; }));
-            y += 23;
-            addRenderableWidget(new NumberSlider(x, y, "Weather fog (%)", 0, 100,
-                    () -> fog.weatherRollIn, value -> { fog.weatherRollIn = (int) value; changed = true; }));
-        }
-        addRenderableWidget(RoxyButton.builder(Component.literal(page == 0 ? "Fog and lighting" : "General"), button -> {
+
+        addRenderableWidget(RoxyButton.builder(Component.literal(page == 0 ? "Lighting" : "General"), button -> {
             page = 1 - page;
             rebuildWidgets();
         }).bounds(x, height - 28, 150, 20).build());
@@ -110,7 +111,6 @@ public final class RoxyConfigScreen extends Screen {
             case "sectionRenderDistance" -> "Render distance (chunks)";
             case "serviceThreads" -> "Worker threads";
             case "subDivisionSize" -> "LOD subdivision size";
-            case "useEnvironmentalFog" -> "Environmental fog";
             case "dontUseSodiumBuilderThreads" -> "Separate builder threads";
             default -> "Ambient occlusion";
         };
@@ -142,17 +142,66 @@ public final class RoxyConfigScreen extends Screen {
     public void onClose() {
         if (changed) {
             try {
-                config.getClass().getMethod("save").invoke(config);
-                RoxyFogConfig.save();
-                Class<?> common = Class.forName("me.cortex.voxy.commonImpl.VoxyCommon");
-                Object instance = common.getMethod("getInstance").invoke(null);
-                if (instance != null) instance.getClass().getMethod("updateDedicatedThreads").invoke(instance);
-                if (minecraft.level != null) RoxyVoxyRendererReloadCompat.invokeImmediateVoxyReload(minecraft.levelRenderer);
+                Set<String> modified = new HashSet<>();
+                for (Field field : fields) {
+                    if (!Objects.equals(initialValues.get(field.getName()), field.get(config))) modified.add(field.getName());
+                }
+                if (!modified.isEmpty()) config.getClass().getMethod("save").invoke(config);
+                if (!modified.isEmpty()) applyVoxyChanges(modified);
             } catch (ReflectiveOperationException exception) {
-                throw new IllegalStateException("Unable to save Voxy settings", exception);
+                throw new IllegalStateException("Unable to apply Voxy settings", exception);
             }
         }
         minecraft.setScreen(parent);
+    }
+
+    private void applyVoxyChanges(Set<String> modified) throws ReflectiveOperationException {
+        Class<?> common = Class.forName("me.cortex.voxy.commonImpl.VoxyCommon");
+        Object instance = common.getMethod("getInstance").invoke(null);
+        boolean enabledChanged = modified.contains("enabled");
+        boolean enabled = config.getClass().getField("enabled").getBoolean(config);
+        if (enabledChanged && !enabled) {
+            RoxyVoxyRenderPatch.prepareFullInstanceReload();
+            if (minecraft.levelRenderer != null) {
+                minecraft.levelRenderer.getClass().getMethod("voxy$shutdownRenderer").invoke(minecraft.levelRenderer);
+            }
+            common.getMethod("shutdownInstance").invoke(null);
+            instance = null;
+        } else if (enabledChanged && enabled && instance == null) {
+            Class<?> session = Class.forName("me.cortex.voxy.client.ClientSessionEvents");
+            if (session.getField("inSession").getBoolean(null)) {
+                common.getMethod("createInstance").invoke(null);
+                instance = common.getMethod("getInstance").invoke(null);
+            }
+        }
+        if (instance != null && (modified.contains("serviceThreads") || modified.contains("dontUseSodiumBuilderThreads"))) {
+            instance.getClass().getMethod("updateDedicatedThreads").invoke(instance);
+        }
+        if (!enabledChanged && modified.contains("enableRendering") && minecraft.levelRenderer != null) {
+            boolean rendering = config.getClass().getField("enableRendering").getBoolean(config);
+            if (!enabled || !rendering) {
+                minecraft.levelRenderer.getClass().getMethod("voxy$shutdownRenderer").invoke(minecraft.levelRenderer);
+            } else if (minecraft.level != null && instance != null) {
+                Class<?> bridge = Class.forName("me.cortex.voxy.client.core.IGetVoxyRenderSystem");
+                if (bridge.getMethod("getNullable").invoke(null) == null) {
+                    minecraft.levelRenderer.getClass().getMethod("voxy$createRenderer").invoke(minecraft.levelRenderer);
+                }
+            }
+        }
+        boolean reloadRenderer = enabledChanged || modified.contains("dontUseSodiumBuilderThreads") || modified.contains("ssaoMode");
+        if (minecraft.level != null && reloadRenderer) {
+            RoxyVoxyRendererReloadCompat.invokeImmediateVoxyReload(minecraft.levelRenderer);
+        } else if (minecraft.level != null && modified.contains("sectionRenderDistance")) {
+            Class<?> bridge = Class.forName("me.cortex.voxy.client.core.IGetVoxyRenderSystem");
+            Object renderer = bridge.getMethod("getNullable").invoke(null);
+            if (renderer != null) {
+                float distance = config.getClass().getField("sectionRenderDistance").getFloat(config);
+                renderer.getClass().getMethod("setRenderDistance", float.class).invoke(renderer, distance);
+            }
+        }
+        if (enabledChanged || modified.contains("enableRendering")) {
+            Class.forName("me.cortex.voxy.client.core.util.IrisUtil").getMethod("reload").invoke(null);
+        }
     }
 
     @Override
@@ -166,20 +215,22 @@ public final class RoxyConfigScreen extends Screen {
         private final String label;
         private final double minimum;
         private final double maximum;
+        private final int step;
         private final DoubleConsumer setter;
 
-        private NumberSlider(int x, int y, String label, double minimum, double maximum,
+        private NumberSlider(int x, int y, String label, double minimum, double maximum, int step,
                 DoubleSupplier getter, DoubleConsumer setter) {
             super(x, y, 310, 20, Component.empty(), Math.max(0, Math.min(1, (getter.getAsDouble() - minimum) / Math.max(1, maximum - minimum))));
             this.label = label;
             this.minimum = minimum;
             this.maximum = maximum;
+            this.step = step;
             this.setter = setter;
             updateMessage();
         }
 
         private int amount() {
-            return (int) Math.round(minimum + value * (maximum - minimum));
+            return (int) (minimum + Math.round(value * (maximum - minimum) / step) * step);
         }
 
         @Override

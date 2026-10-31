@@ -1,30 +1,28 @@
 package net.rasanovum.roxy.bridge;
 
-import java.lang.reflect.Method;
-
+import java.lang.reflect.Field;
+import net.rasanovum.roxy.loader.RoxyMappings;
 
 public final class RoxyTextureAtlasBridge {
-    private RoxyTextureAtlasBridge() {
-    }
+    private static final ClassValue<Field> MAX_TEXTURE_SIZE = new ClassValue<>() {
+        @Override protected Field computeValue(Class<?> type) {
+            try {
+                Field field = RoxyMappings.runtimeGetDeclaredField(type, "maxSupportedTextureSize");
+                field.setAccessible(true);
+                return field;
+            } catch (ReflectiveOperationException exception) {
+                throw new IllegalStateException("Unable to access TextureAtlas.maxSupportedTextureSize", exception);
+            }
+        }
+    };
+
+    private RoxyTextureAtlasBridge() {}
 
     public static int getMaxSupportedTextureSize(Object textureAtlas) {
         try {
-            Method accessor = findAccessor(textureAtlas.getClass());
-            return (Integer) accessor.invoke(textureAtlas);
-        } catch (ReflectiveOperationException exception) {
-            throw new IllegalStateException("Unable to bridge TextureAtlas.maxSupportedTextureSize", exception);
+            return MAX_TEXTURE_SIZE.get(textureAtlas.getClass()).getInt(textureAtlas);
+        } catch (IllegalAccessException exception) {
+            throw new IllegalStateException("Unable to read TextureAtlas.maxSupportedTextureSize", exception);
         }
-    }
-
-    private static Method findAccessor(Class<?> textureAtlasClass) {
-        for (Method method : textureAtlasClass.getMethods()) {
-            if (method.getName().equals("maxSupportedTextureSize")
-                    && method.getParameterCount() == 0
-                    && method.getReturnType() == int.class) {
-                return method;
-            }
-        }
-        throw new IllegalStateException("No maxSupportedTextureSize accessor on " + textureAtlasClass.getName());
     }
 }
-

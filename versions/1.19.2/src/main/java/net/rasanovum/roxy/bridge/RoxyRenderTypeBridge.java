@@ -53,7 +53,7 @@ public final class RoxyRenderTypeBridge {
 
     private static Method findMethod(Class<?> owner, String name, Object argument) throws NoSuchMethodException {
         for (Method method : owner.getMethods()) {
-            if (method.getName().equals(name)
+            if (net.rasanovum.roxy.loader.RoxyMappings.runtimeMethodMatches(method, name)
                     && method.getParameterCount() == 1
                     && method.getParameterTypes()[0].isInstance(argument)) {
                 return method;
@@ -64,7 +64,7 @@ public final class RoxyRenderTypeBridge {
 
     private static Method findMethod(Class<?> owner, String name, int parameterCount) throws NoSuchMethodException {
         for (Method method : owner.getMethods()) {
-            if (method.getName().equals(name) && method.getParameterCount() == parameterCount) {
+            if (net.rasanovum.roxy.loader.RoxyMappings.runtimeMethodMatches(method, name) && method.getParameterCount() == parameterCount) {
                 return method;
             }
         }

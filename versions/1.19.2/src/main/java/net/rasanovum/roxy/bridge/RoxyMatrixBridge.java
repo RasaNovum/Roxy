@@ -23,7 +23,9 @@ public final class RoxyMatrixBridge {
             source.getClass().getMethod("get", float[].class).invoke(source, (Object) elements);
             Class<?> matrix = Class.forName("com.mojang.math.Matrix4f", false,
                     Thread.currentThread().getContextClassLoader());
-            return matrix.getConstructor(float[].class).newInstance((Object) elements);
+            Object result = matrix.getConstructor().newInstance();
+            matrix.getMethod("load", java.nio.FloatBuffer.class).invoke(result, java.nio.FloatBuffer.wrap(elements));
+            return result;
         } catch (ReflectiveOperationException exception) {
             throw new IllegalStateException("Roxy could not convert the Minecraft matrix", exception);
         }

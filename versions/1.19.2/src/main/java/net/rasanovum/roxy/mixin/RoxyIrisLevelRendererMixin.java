@@ -32,7 +32,7 @@ public abstract class RoxyIrisLevelRendererMixin {
     private static org.joml.Matrix4f roxy$convert(Matrix4f matrix) {
         java.nio.FloatBuffer values = java.nio.FloatBuffer.allocate(16);
         matrix.store(values);
-        return new org.joml.Matrix4f().set(values);
+        return new org.joml.Matrix4f().set(values.array());
     }
 }
 

@@ -384,10 +384,9 @@ public final class RoxyFabricModReader {
             case "field" -> {
                 if (parts.length >= 5) {
                     String sourceDescriptor = parts[4];
-                    String descriptor = mapAccessDescriptor(sourceDescriptor, namespace, mappings);
                     String name = mapAccessField(parts[2], parts[3], sourceDescriptor, namespace, mappings);
                     output.append(visibility).append(' ').append(owner).append(' ').append(name)
-                            .append(" # ").append(descriptor).append("\n");
+                            .append("\n");
                 }
             }
             case "method" -> {

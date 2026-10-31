@@ -112,8 +112,8 @@ public final class RoxyCreateStaticModelCompat {
             current = access;
             if (current != null) return current;
             Class<?> beltRenderer = Class.forName(CREATE + ".content.kinetics.belt.BeltRenderer", false, loader);
-            Class<?> partial = Class.forName("dev.engine_room.flywheel.lib.model.baked.PartialModel", false, loader);
             Method partialFor = beltRenderer.getMethod("getBeltPartial", boolean.class, boolean.class, boolean.class, boolean.class);
+            Class<?> partial = partialFor.getReturnType();
             Method partialGet = partial.getMethod("get");
             Class<?> blockState = Class.forName("net.minecraft.world.level.block.state.BlockState", false, loader);
             Class<?> direction = Class.forName("net.minecraft.core.Direction", false, loader);
@@ -291,7 +291,7 @@ public final class RoxyCreateStaticModelCompat {
         @Override
         public Object invoke(Object proxy, Method method, Object[] args) throws Throwable {
             Object result = method.invoke(delegate, args);
-            if (!"getQuads".equals(method.getName()) || args == null || args.length != 3 || !(result instanceof List<?> base)) {
+            if (!net.rasanovum.roxy.loader.RoxyMappings.runtimeMethodMatches(method, "getQuads") || args == null || args.length != 3 || !(result instanceof List<?> base)) {
                 return result;
             }
             Object random = args[2];
