@@ -11,7 +11,8 @@ plugins {
 
 group = "net.rasanovum"
 version = "0.4.1"
-val legacyVersion = "$version-d-1"
+val currentVersion = "$version-d-1"
+val legacyVersion = "$version-d-2"
 
 prism {
     metadata {
@@ -20,6 +21,7 @@ prism {
         description = "Loads Voxy on Forge through a Fabric and renderer translation layer."
         license = "MIT"
         author("RasaNovum")
+        expand("current_version", currentVersion)
         expand("legacy_version", legacyVersion)
     }
 
@@ -31,6 +33,7 @@ prism {
         javaVersion = 17
         forge {
             loaderVersion = "47.4.28"
+            rawProject { version = currentVersion }
             dependencies {
                 modImplementation("maven.modrinth:embeddium:UTbfe5d1")
                 modRuntimeOnly("maven.modrinth:oculus:iQ1SwGc3")

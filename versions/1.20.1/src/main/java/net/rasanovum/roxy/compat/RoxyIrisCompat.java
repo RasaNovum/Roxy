@@ -9,19 +9,28 @@ public final class RoxyIrisCompat {
     private static final String TEXTURE_TYPE = "net.irisshaders.iris.gl.texture.TextureType";
     private static final String GL_SAMPLER = "net.irisshaders.iris.gl.sampler.GlSampler";
     private static Object mippedNearest;
+    private static Object nearest;
 
     private RoxyIrisCompat() {
     }
 
     public static synchronized Object mippedNearest() {
-        if (mippedNearest != null) return mippedNearest;
+        if (mippedNearest == null) mippedNearest = createSampler(RoxyIrisCompat.class.getClassLoader(), true);
+        return mippedNearest;
+    }
+
+    public static synchronized Object nearest(ClassLoader loader) {
+        if (nearest == null) nearest = createSampler(loader, false);
+        return nearest;
+    }
+
+    private static Object createSampler(ClassLoader loader, boolean mipmapped) {
         try {
-            Class<?> sampler = Class.forName(GL_SAMPLER, true, RoxyIrisCompat.class.getClassLoader());
-            mippedNearest = sampler.getConstructor(boolean.class, boolean.class, boolean.class, boolean.class)
-                    .newInstance(false, true, false, false);
-            return mippedNearest;
+            Class<?> sampler = Class.forName(GL_SAMPLER, true, loader);
+            return sampler.getConstructor(boolean.class, boolean.class, boolean.class, boolean.class)
+                    .newInstance(false, mipmapped, false, false);
         } catch (ReflectiveOperationException exception) {
-            throw new IllegalStateException("Roxy could not create the Oculus mipmapped sampler", exception);
+            throw new IllegalStateException("Roxy could not create the Oculus sampler", exception);
         }
     }
 

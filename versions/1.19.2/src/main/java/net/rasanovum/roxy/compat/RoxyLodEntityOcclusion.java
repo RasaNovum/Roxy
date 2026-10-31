@@ -170,9 +170,7 @@ public final class RoxyLodEntityOcclusion {
                 Class<?> textureTypeClass = Class.forName(
                         "net.coderbot.iris.gl.texture.TextureType", false, loader);
                 Object texture2d = textureTypeClass.getField("TEXTURE_2D").get(null);
-                Class<?> glSamplerClass = Class.forName(
-                        "net.coderbot.iris.gl.sampler.GlSampler", false, loader);
-                Object nearest = glSamplerClass.getField("NEAREST").get(null);
+                Object nearest = RoxyIrisCompat.nearest(loader);
                 IntSupplier depth = RoxyLodEntityOcclusion::depthTexture;
                 IntSupplier stencil = RoxyLodEntityOcclusion::stencilTexture;
                 boolean depthAdded = RoxyIrisCompat.addDynamicSampler(
