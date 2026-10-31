@@ -13,6 +13,29 @@ public final class RoxyIrisCompat {
     private RoxyIrisCompat() {
     }
 
+    public static void addPostprocessSamplers(Object renderer, Object holder) {
+        try {
+            var pipelineField = renderer.getClass().getDeclaredField("pipeline");
+            pipelineField.setAccessible(true);
+            addVoxySamplers(pipelineField.get(renderer), holder);
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException("Roxy could not register Voxy postprocess samplers", exception);
+        }
+    }
+
+    public static void addVoxySamplers(Object pipeline, Object holder) {
+        try {
+            ClassLoader loader = holder.getClass().getClassLoader();
+            Class<?> pipelineType = Class.forName("net.coderbot.iris.pipeline.newshader.NewWorldRenderingPipeline", false, loader);
+            if (!pipelineType.isInstance(pipeline)) return;
+            Class<?> holderType = Class.forName(SAMPLER_HOLDER, false, loader);
+            Class<?> voxySamplers = Class.forName("me.cortex.voxy.client.iris.VoxySamplers", false, loader);
+            voxySamplers.getMethod("addSamplers", pipelineType, holderType).invoke(null, pipeline, holder);
+        } catch (ReflectiveOperationException exception) {
+            throw new IllegalStateException("Roxy could not register Voxy postprocess samplers", exception);
+        }
+    }
+
     public static synchronized Object mippedNearest() {
         if (mippedNearest != null) return mippedNearest;
         try {
