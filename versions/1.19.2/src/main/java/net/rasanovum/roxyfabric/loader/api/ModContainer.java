@@ -1,6 +1,6 @@
-package net.fabricmc.loader.api;
+package net.rasanovum.roxyfabric.loader.api;
 
-import net.fabricmc.loader.api.metadata.ModMetadata;
+import net.rasanovum.roxyfabric.loader.api.metadata.ModMetadata;
 
 import java.nio.file.Path;
 import java.util.List;

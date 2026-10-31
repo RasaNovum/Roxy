@@ -1,4 +1,4 @@
-package net.fabricmc.loader.api;
+package net.rasanovum.roxyfabric.loader.api;
 
 import net.fabricmc.api.EnvType;
 
@@ -10,7 +10,7 @@ public interface FabricLoader {
     static FabricLoader getInstance() {
         try {
             Class<?> bridge = Class.forName(
-                    "net.fabricmc.loader.api.RoxyFabricLoaderBridge",
+                    "net.rasanovum.roxyfabric.loader.api.RoxyFabricLoaderBridge",
                     true,
                     FabricLoader.class.getClassLoader()
             );

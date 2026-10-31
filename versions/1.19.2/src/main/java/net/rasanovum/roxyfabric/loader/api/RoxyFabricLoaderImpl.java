@@ -1,4 +1,4 @@
-package net.fabricmc.loader.api;
+package net.rasanovum.roxyfabric.loader.api;
 
 import net.rasanovum.roxy.loader.RoxyLocator;
 
@@ -8,11 +8,11 @@ import com.google.gson.JsonParser;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.ModInitializer;
-import net.fabricmc.loader.api.FabricLoader;
-import net.fabricmc.loader.api.ModContainer;
-import net.fabricmc.loader.api.Version;
-import net.fabricmc.loader.api.metadata.CustomValue;
-import net.fabricmc.loader.api.metadata.ModMetadata;
+import net.rasanovum.roxyfabric.loader.api.FabricLoader;
+import net.rasanovum.roxyfabric.loader.api.ModContainer;
+import net.rasanovum.roxyfabric.loader.api.Version;
+import net.rasanovum.roxyfabric.loader.api.metadata.CustomValue;
+import net.rasanovum.roxyfabric.loader.api.metadata.ModMetadata;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.fml.loading.FMLPaths;

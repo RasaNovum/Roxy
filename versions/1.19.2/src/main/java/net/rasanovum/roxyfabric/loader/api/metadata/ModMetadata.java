@@ -1,6 +1,6 @@
-package net.fabricmc.loader.api.metadata;
+package net.rasanovum.roxyfabric.loader.api.metadata;
 
-import net.fabricmc.loader.api.Version;
+import net.rasanovum.roxyfabric.loader.api.Version;
 
 public interface ModMetadata {
     Version getVersion();

@@ -37,8 +37,10 @@ public final class RoxyMappings {
     private static final String MOJMAP_RESOURCE = "roxy/mappings/client-1.19.2.txt";
 
     private static final String SRG_RESOURCE = "roxy/mappings/joined-1.19.2.tsrg";
+    private static final String HIERARCHY_RESOURCE = "roxy/mappings/hierarchy-1.19.2.txt";
     private RoxyMappings runtimeMappings;
     private boolean runtimeMode;
+    private Map<String, List<String>> hierarchy = Map.of();
     private static volatile RoxyMappings activeRuntime;
     private final Map<String, String> classes;
     private final Map<MemberKey, String> fields;
@@ -130,8 +132,26 @@ public final class RoxyMappings {
         }
         mappings.runtimeMappings = new RoxyMappings(Map.of(), fields, methods);
         mappings.runtimeMappings.runtimeMode = true;
+        mappings.runtimeMappings.hierarchy = readHierarchy();
         activeRuntime = mappings.runtimeMappings;
         return mappings;
+    }
+
+    private static Map<String, List<String>> readHierarchy() throws IOException {
+        InputStream input = RoxyMappings.class.getResourceAsStream("/" + HIERARCHY_RESOURCE);
+        if (input == null) throw new IOException("Roxy: missing Minecraft hierarchy " + HIERARCHY_RESOURCE);
+        Map<String, List<String>> result = new HashMap<>();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(input, StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String[] parts = line.split("\t");
+                if (parts.length == 0) continue;
+                List<String> parents = new ArrayList<>();
+                for (int i = 1; i < parts.length; i++) if (!parts[i].isEmpty()) parents.add(parts[i]);
+                result.put(parts[0], List.copyOf(parents));
+            }
+        }
+        return Map.copyOf(result);
     }
 
     public byte[] remapRuntime(byte[] bytes) {
@@ -144,17 +164,17 @@ public final class RoxyMappings {
         if (target == null) target = mixinTarget(node.invisibleAnnotations);
         Map<String, String> shadows = new HashMap<>();
         for (MethodNode method : node.methods) {
-            if (node.superName != null && node.superName.startsWith("net/minecraft/")) {
+            if (node.superName != null && isMinecraftClass(node.superName)) {
                 String mapped = runtime.mapRuntimeMember(runtime.methods, node.superName, method.name, method.desc);
                 if (!mapped.equals(method.name)) shadows.put("M" + method.name + method.desc, mapped);
             }
             for (String iface : node.interfaces) {
-                if (!iface.startsWith("net/minecraft/")) continue;
+                if (!isMinecraftClass(iface)) continue;
                 String mapped = runtime.mapRuntimeMember(runtime.methods, iface, method.name, method.desc);
                 if (!mapped.equals(method.name)) shadows.put("M" + method.name + method.desc, mapped);
             }
         }
-        if (target != null && target.startsWith("net/minecraft/")) {
+        if (target != null && isMinecraftClass(target)) {
             for (FieldNode field : node.fields) {
                 if (hasMixinMember(field.visibleAnnotations) || hasMixinMember(field.invisibleAnnotations)) {
                     String prefix = shadowPrefix(field.visibleAnnotations, field.invisibleAnnotations, field.name);
@@ -182,15 +202,28 @@ public final class RoxyMappings {
         }
         patchReflection(node);
         String className = node.name;
+        String inheritedOwner = target != null && isMinecraftClass(target) ? target : node.superName;
+        Set<String> declaredFields = new HashSet<>();
+        Set<String> declaredMethods = new HashSet<>();
+        for (FieldNode field : node.fields) declaredFields.add("F" + field.name + field.desc);
+        for (MethodNode method : node.methods) declaredMethods.add("M" + method.name + method.desc);
         ClassWriter writer = new ClassWriter(0);
         node.accept(new ClassRemapper(writer, new Remapper() {
             @Override public String mapFieldName(String owner, String name, String desc) {
-                if (owner.equals(className)) return shadows.getOrDefault("F" + name + desc, name);
-                return owner.startsWith("net/minecraft/") ? runtime.mapRuntimeMember(runtime.fields, owner, name, desc) : name;
+                if (owner.equals(className)) {
+                    String key = "F" + name + desc;
+                    if (declaredFields.contains(key)) return shadows.getOrDefault(key, name);
+                    if (inheritedOwner != null && isMinecraftClass(inheritedOwner)) owner = inheritedOwner;
+                }
+                return isMinecraftClass(owner) ? runtime.mapRuntimeMember(runtime.fields, owner, name, desc) : name;
             }
             @Override public String mapMethodName(String owner, String name, String desc) {
-                if (owner.equals(className)) return shadows.getOrDefault("M" + name + desc, name);
-                return owner.startsWith("net/minecraft/") ? runtime.mapRuntimeMember(runtime.methods, owner, name, desc) : name;
+                if (owner.equals(className)) {
+                    String key = "M" + name + desc;
+                    if (declaredMethods.contains(key)) return shadows.getOrDefault(key, name);
+                    if (inheritedOwner != null && isMinecraftClass(inheritedOwner)) owner = inheritedOwner;
+                }
+                return isMinecraftClass(owner) ? runtime.mapRuntimeMember(runtime.methods, owner, name, desc) : name;
             }
         }));
         return writer.toByteArray();
@@ -208,6 +241,10 @@ public final class RoxyMappings {
     }
 
     public static void main(String[] args) throws IOException {
+        if (args.length == 3 && args[0].equals("--hierarchy")) {
+            writeHierarchy(Paths.get(args[1]), Paths.get(args[2]));
+            return;
+        }
         if (args.length != 1) throw new IllegalArgumentException("Expected a class output directory");
         Path directory = Paths.get(args[0]);
         try (Stream<Path> paths = Files.walk(directory)) {
@@ -217,6 +254,30 @@ public final class RoxyMappings {
                 if (patched != original) Files.write(path, patched);
             }
         }
+    }
+
+    private static void writeHierarchy(Path jar, Path output) throws IOException {
+        Files.createDirectories(output.toAbsolutePath().getParent());
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(jar.toFile());
+             var writer = Files.newBufferedWriter(output, StandardCharsets.UTF_8)) {
+            var entries = zip.stream().filter(entry -> !entry.isDirectory() && entry.getName().endsWith(".class"))
+                    .sorted(java.util.Comparator.comparing(java.util.zip.ZipEntry::getName)).toList();
+            for (var entry : entries) {
+                try (InputStream input = zip.getInputStream(entry)) {
+                    ClassReader reader = new ClassReader(input);
+                    writer.write(reader.getClassName());
+                    if (reader.getSuperName() != null) { writer.write('\t'); writer.write(reader.getSuperName()); }
+                    for (String iface : reader.getInterfaces()) { writer.write('\t'); writer.write(iface); }
+                    writer.newLine();
+                }
+            }
+        }
+    }
+
+    private static boolean isMinecraftClass(String owner) {
+        return owner != null && (owner.startsWith("net/minecraft/")
+                || owner.startsWith("com/mojang/blaze3d/") || owner.startsWith("com/mojang/math/")
+                || owner.startsWith("com/mojang/realmsclient/"));
     }
 
     private static boolean patchReflection(ClassNode node) {
@@ -305,7 +366,7 @@ public final class RoxyMappings {
             if (current.getSuperclass() != null) pending.add(current.getSuperclass());
             for (Class<?> iface : current.getInterfaces()) pending.add(iface);
             String owner = current.getName().replace('.', '/');
-            if (!owner.startsWith("net/minecraft/")) continue;
+            if (!isMinecraftClass(owner)) continue;
             Map<MemberKey, String> members = method ? runtime.methods : runtime.fields;
             for (Map.Entry<MemberKey, String> entry : members.entrySet()) {
                 MemberKey key = entry.getKey();
@@ -317,11 +378,22 @@ public final class RoxyMappings {
     }
 
     private String mapRuntimeMember(Map<MemberKey, String> members, String owner, String name, String desc) {
-        String exact = members.get(new MemberKey(owner, name, desc));
+        String exact = findInheritedMember(members, owner, name, desc, new HashSet<>());
         if (exact != null) return exact;
         Map<String, Set<String>> signatures = members == fields ? runtimeFieldSignatures : runtimeMethodSignatures;
         Set<String> matches = signatures.get(name + "\0" + desc);
         return matches != null && matches.size() == 1 ? matches.iterator().next() : name;
+    }
+
+    private String findInheritedMember(Map<MemberKey, String> members, String owner, String name, String desc, Set<String> visited) {
+        if (owner == null || !visited.add(owner)) return null;
+        String exact = members.get(new MemberKey(owner, name, desc));
+        if (exact != null) return exact;
+        for (String parent : hierarchy.getOrDefault(owner, List.of())) {
+            String inherited = findInheritedMember(members, parent, name, desc, visited);
+            if (inherited != null) return inherited;
+        }
+        return null;
     }
 
     private static String mixinTarget(List<AnnotationNode> annotations) {
@@ -382,7 +454,7 @@ public final class RoxyMappings {
                     || accessor || invoker;
             if (selector && value instanceof String text) {
                 String mapped = mappings.mapMemberReference(text, owner);
-                if ((accessor || invoker) && methodDesc != null && owner.startsWith("net/minecraft/")
+                if ((accessor || invoker) && methodDesc != null && isMinecraftClass(owner)
                         && !text.isEmpty() && text.indexOf('(') < 0 && text.indexOf(':') < 0) {
                     if (invoker) mapped = mappings.mapMethodName(owner, text, methodDesc);
                     else {
@@ -616,23 +688,44 @@ public final class RoxyMappings {
     }
 
     public String mapFieldName(String owner, String name, String descriptor) {
+        if (runtimeMode) return mapRuntimeMember(fields, owner, name, descriptor);
         String mapped = fields.get(new MemberKey(owner, name, descriptor));
         return mapped == null ? uniqueGlobalName(globalFieldNames, name) : mapped;
     }
 
     public String mapMethodName(String owner, String name, String descriptor) {
+        if (runtimeMode) return mapRuntimeMember(methods, owner, name, descriptor);
         String mapped = methods.get(new MemberKey(owner, name, descriptor));
         return mapped == null ? uniqueGlobalName(globalMethodNames, name) : mapped;
     }
 
     public String mapFieldNameWithoutDescriptor(String owner, String name) {
+        if (runtimeMode) return mapRuntimeName(fieldNames, globalFieldNames, owner, name);
         String mapped = uniqueName(fieldNames, owner, name);
         return mapped.equals(name) ? uniqueGlobalName(globalFieldNames, name) : mapped;
     }
 
     public String mapMethodNameWithoutDescriptor(String owner, String name) {
+        if (runtimeMode) return mapRuntimeName(methodNames, globalMethodNames, owner, name);
         String mapped = uniqueName(methodNames, owner, name);
         return mapped.equals(name) ? uniqueGlobalName(globalMethodNames, name) : mapped;
+    }
+
+    private String mapRuntimeName(Map<OwnerName, Set<String>> names, Map<String, Set<String>> global, String owner, String name) {
+        Set<String> matches = findInheritedName(names, owner, name, new HashSet<>());
+        if (matches != null) return matches.size() == 1 ? matches.iterator().next() : name;
+        return uniqueGlobalName(global, name);
+    }
+
+    private Set<String> findInheritedName(Map<OwnerName, Set<String>> names, String owner, String name, Set<String> visited) {
+        if (owner == null || !visited.add(owner)) return null;
+        Set<String> exact = names.get(new OwnerName(owner, name));
+        if (exact != null) return exact;
+        for (String parent : hierarchy.getOrDefault(owner, List.of())) {
+            Set<String> inherited = findInheritedName(names, parent, name, visited);
+            if (inherited != null) return inherited;
+        }
+        return null;
     }
 
     private static String uniqueName(Map<OwnerName, Set<String>> names, String owner, String name) {
@@ -686,6 +779,8 @@ public final class RoxyMappings {
                 prefix = "owner.";
             }
         }
+
+        if (runtimeMode && !isMinecraftClass(owner)) return reference;
 
         String descriptor = null;
         int open = member.indexOf('(');
@@ -776,7 +871,7 @@ public final class RoxyMappings {
                 int arrow = line.indexOf(" -> ");
                 if (arrow <= 0) continue;
                 String moj = line.substring(0, arrow).strip();
-                String official = line.substring(arrow + 4, line.length() - 1).strip();
+                String official = line.substring(arrow + 4, line.length() - 1).strip().replace('.', '/');
                 result.mojToOfficial.put(moj, official);
                 result.officialToMojmap.put(official, moj.replace('.', '/'));
             }
@@ -788,7 +883,7 @@ public final class RoxyMappings {
                     int arrow = line.indexOf(" -> ");
                     if (arrow > 0) {
                         String moj = line.substring(0, arrow).strip();
-                        String official = line.substring(arrow + 4, line.length() - 1).strip();
+                        String official = line.substring(arrow + 4, line.length() - 1).strip().replace('.', '/');
                         current = new ClassEntry(moj, official);
                         continue;
                     }
@@ -886,4 +981,5 @@ public final class RoxyMappings {
         }
     }
 }
+
 

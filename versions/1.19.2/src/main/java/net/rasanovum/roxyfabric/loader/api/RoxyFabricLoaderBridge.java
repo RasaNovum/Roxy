@@ -1,8 +1,8 @@
-package net.fabricmc.loader.api;
+package net.rasanovum.roxyfabric.loader.api;
 
 import net.fabricmc.api.EnvType;
-import net.fabricmc.loader.api.metadata.CustomValue;
-import net.fabricmc.loader.api.metadata.ModMetadata;
+import net.rasanovum.roxyfabric.loader.api.metadata.CustomValue;
+import net.rasanovum.roxyfabric.loader.api.metadata.ModMetadata;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.fml.loading.FMLPaths;

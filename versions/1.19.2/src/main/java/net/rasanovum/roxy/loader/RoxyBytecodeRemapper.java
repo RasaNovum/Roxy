@@ -95,7 +95,6 @@ public final class RoxyBytecodeRemapper {
     private static final String VOXY_WORLD_CALLBACK_1_21_1 =
             "(Lnet/minecraft/world/level/storage/WritableLevelData;"
                     + "Lnet/minecraft/resources/ResourceKey;"
-                    + "Lnet/minecraft/core/RegistryAccess;"
                     + "Lnet/minecraft/core/Holder;"
                     + "Ljava/util/function/Supplier;ZZJILorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V";
     private static final String VOXY_WORLD_CALLBACK_1_21_11 =
@@ -302,6 +301,7 @@ public final class RoxyBytecodeRemapper {
         output = patchVoxyVertexConsumer(output);
         output = patchVoxyLightMapHelper(output);
         output = patchVoxyIrisPipeline(output);
+        output = patchLegacyIrisPipeline(output);
         output = patchVoxyIrisDepthOutput(output);
         output = patchVoxyIrisSamplers(output);
         output = patchVoxyIrisSamplerHolder(output);
@@ -317,7 +317,34 @@ public final class RoxyBytecodeRemapper {
         output = patchMacOSGraphicsGuard(output);
         output = patchVoxyJomlMemoryAccess(output);
         output = patchFabricMetadata ? patchFabricMetadataAccess(output) : output;
-        return patchJava17Api(relocateEmbeddium(patchLegacyEmbeddium(patchStairModelAccess(patchEmbeddiumColorMixer(output)))));
+        output = patchThirdPartyCompat(output);
+        return relocateFabricLoaderApi(patchJava17Api(relocateEmbeddium(patchLegacyEmbeddium(patchStairModelAccess(patchEmbeddiumColorMixer(output))))));
+    }
+
+    private static byte[] patchLegacyIrisPipeline(byte[] input) {
+        ClassReader reader = new ClassReader(input);
+        if (!reader.getClassName().equals(VOXY_IRIS_PIPELINE_MIXIN)) return input;
+        org.objectweb.asm.tree.ClassNode node = new org.objectweb.asm.tree.ClassNode();
+        reader.accept(node, 0);
+        for (var method : node.methods) {
+            if (!method.name.equals("voxy$injectViewportSetup") || method.visibleAnnotations == null) continue;
+            for (var annotation : method.visibleAnnotations) {
+                if (!annotation.desc.equals(INJECT) || annotation.values == null) continue;
+                for (int i = 0; i < annotation.values.size(); i += 2) {
+                    if (!annotation.values.get(i).equals("at")) continue;
+                    Object value = annotation.values.get(i + 1);
+                    if (value instanceof java.util.List<?> list) {
+                        for (Object element : list) if (element instanceof org.objectweb.asm.tree.AnnotationNode at)
+                            at.values = new java.util.ArrayList<>(java.util.List.of("value", "HEAD"));
+                    } else if (value instanceof org.objectweb.asm.tree.AnnotationNode at) {
+                        at.values = new java.util.ArrayList<>(java.util.List.of("value", "HEAD"));
+                    }
+                }
+            }
+        }
+        ClassWriter writer = new ClassWriter(reader, 0);
+        node.accept(writer);
+        return writer.toByteArray();
     }
 
     private static byte[] patchUnsupportedOculusUniforms(byte[] input) {
@@ -608,6 +635,121 @@ public final class RoxyBytecodeRemapper {
         return writer.toByteArray();
     }
 
+    private static byte[] patchThirdPartyCompat(byte[] input) {
+        ClassReader reader = new ClassReader(input);
+        org.objectweb.asm.tree.ClassNode node = new org.objectweb.asm.tree.ClassNode();
+        reader.accept(node, 0);
+        if (node.name.equals(VOXY_WORLD_IMPORTER)) {
+            for (var method : node.methods) {
+                for (var instruction = method.instructions.getFirst(); instruction != null;) {
+                    var next = instruction.getNext();
+                    if (instruction instanceof org.objectweb.asm.tree.MethodInsnNode builder
+                            && builder.owner.equals("org/apache/commons/compress/archivers/zip/ZipFile")
+                            && builder.name.equals("builder")) {
+                        var file = nextReal(builder.getNext());
+                        var setFile = nextReal(file == null ? null : file.getNext());
+                        var cast = nextReal(setFile == null ? null : setFile.getNext());
+                        var get = nextReal(cast == null ? null : cast.getNext());
+                        if (!(file instanceof org.objectweb.asm.tree.VarInsnNode)
+                                || !(setFile instanceof org.objectweb.asm.tree.MethodInsnNode setter) || !setter.name.equals("setFile")
+                                || !(cast instanceof org.objectweb.asm.tree.TypeInsnNode type) || type.getOpcode() != Opcodes.CHECKCAST
+                                || !(get instanceof org.objectweb.asm.tree.MethodInsnNode getter) || !getter.name.equals("get")) {
+                            throw new IllegalStateException("Roxy: unsupported Voxy archive builder layout");
+                        }
+                        method.instructions.remove(builder);
+                        method.instructions.remove(setFile);
+                        method.instructions.remove(cast);
+                        getter.setOpcode(Opcodes.INVOKESTATIC);
+                        getter.owner = "net/rasanovum/roxyhost/RoxyArchiveBridge";
+                        getter.name = "open";
+                        getter.desc = "(Ljava/io/File;)Lorg/apache/commons/compress/archivers/zip/ZipFile;";
+                        getter.itf = false;
+                        next = file;
+                    }
+                    instruction = next;
+                }
+            }
+        }
+        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        Remapper remapper = new Remapper() {
+            @Override
+            public String map(String name) {
+                return name.equals("com/mojang/serialization/DataResult$Error")
+                        ? "com/mojang/serialization/DataResult$PartialResult" : name;
+            }
+        };
+        node.accept(new ClassVisitor(Opcodes.ASM9, new ClassRemapper(writer, remapper)) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
+                return new MethodVisitor(Opcodes.ASM9, super.visitMethod(access, name, descriptor, signature, exceptions)) {
+                    @Override
+                    public void visitMethodInsn(int opcode, String owner, String name, String descriptor, boolean isInterface) {
+                        if (opcode == Opcodes.INVOKEVIRTUAL && owner.equals("com/google/gson/JsonObject")
+                                && name.equals("asMap") && descriptor.equals("()Ljava/util/Map;")) {
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, "net/rasanovum/roxyhost/RoxyGsonBridge", "asMap",
+                                    "(Lcom/google/gson/JsonObject;)Ljava/util/Map;", false);
+                            return;
+                        }
+                        if (opcode == Opcodes.INVOKEVIRTUAL && owner.equals("com/google/gson/JsonArray")
+                                && name.equals("asList") && descriptor.equals("()Ljava/util/List;")) {
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, "net/rasanovum/roxyhost/RoxyGsonBridge", "asList",
+                                    "(Lcom/google/gson/JsonArray;)Ljava/util/List;", false);
+                            return;
+                        }
+                        if (opcode == Opcodes.INVOKEINTERFACE && owner.equals("com/mojang/serialization/DataResult")) {
+                            if ((name.equals("isError") || name.equals("hasResultOrPartial")) && descriptor.equals("()Z")) {
+                                super.visitMethodInsn(Opcodes.INVOKESTATIC, "net/rasanovum/roxyhost/RoxyDataResultBridge", name,
+                                        "(Lcom/mojang/serialization/DataResult;)Z", false);
+                                return;
+                            }
+                            if ((name.equals("getOrThrow") || name.equals("getPartialOrThrow"))
+                                    && descriptor.equals("()Ljava/lang/Object;")) {
+                                super.visitMethodInsn(Opcodes.INVOKESTATIC, "net/rasanovum/roxyhost/RoxyDataResultBridge", name,
+                                        "(Lcom/mojang/serialization/DataResult;)Ljava/lang/Object;", false);
+                                return;
+                            }
+                            super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, owner, name, descriptor, false);
+                            return;
+                        }
+                        if (opcode == Opcodes.INVOKESTATIC && owner.equals("org/apache/commons/lang3/stream/Streams")
+                                && name.equals("of") && descriptor.equals("([Ljava/lang/Object;)Ljava/util/stream/Stream;")) {
+                            super.visitMethodInsn(opcode, "java/util/Arrays", "stream", descriptor, false);
+                            return;
+                        }
+                        if (opcode == Opcodes.INVOKESTATIC && owner.equals("org/lwjgl/system/windows/Kernel32")) {
+                            if (name.equals("getLibrary") && descriptor.equals("()Lorg/lwjgl/system/SharedLibrary;")) {
+                                super.visitMethodInsn(opcode, "net/rasanovum/roxyhost/RoxyLegacyNativeBridge", "kernel32", descriptor, false);
+                                return;
+                            }
+                            if (name.equals("GetCurrentThread") && descriptor.equals("()J")) {
+                                super.visitMethodInsn(opcode, "net/rasanovum/roxyhost/RoxyLegacyNativeBridge", "currentThread", descriptor, false);
+                                return;
+                            }
+                        }
+                        if (opcode == Opcodes.INVOKESTATIC && owner.equals("org/lwjgl/system/APIUtil")
+                                && name.equals("apiGetFunctionAddressOptional")
+                                && descriptor.equals("(Lorg/lwjgl/system/SharedLibrary;Ljava/lang/String;)J")) {
+                            super.visitMethodInsn(opcode, "net/rasanovum/roxyhost/RoxyLegacyNativeBridge", "optionalAddress", descriptor, false);
+                            return;
+                        }
+                        if (opcode == Opcodes.INVOKESTATIC && owner.equals("org/lwjgl/system/JNI")
+                                && name.equals("invokePPCI") && descriptor.equals("(JJSJ)I")) {
+                            super.visitMethodInsn(opcode, owner, "invokePPI", descriptor, false);
+                            return;
+                        }
+                        super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
+                    }
+                };
+            }
+        });
+        return writer.toByteArray();
+    }
+
+    private static org.objectweb.asm.tree.AbstractInsnNode nextReal(org.objectweb.asm.tree.AbstractInsnNode node) {
+        while (node != null && node.getOpcode() < 0) node = node.getNext();
+        return node;
+    }
+
     private static byte[] patchJava17Api(byte[] input) {
         ClassReader reader = new ClassReader(input);
         ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
@@ -616,6 +758,16 @@ public final class RoxyBytecodeRemapper {
             public String map(String name) {
                 return name.equals("java/lang/MatchException") ? "java/lang/IllegalStateException" : name;
             }
+
+            @Override
+            public Object mapValue(Object value) {
+                if (value instanceof org.objectweb.asm.Handle handle && handle.getTag() == Opcodes.H_INVOKESTATIC
+                        && isJava17Shim(handle.getOwner(), handle.getName(), handle.getDesc())) {
+                    return new org.objectweb.asm.Handle(Opcodes.H_INVOKESTATIC, "net/rasanovum/roxy/bridge/RoxyJava17Bridge",
+                            handle.getName(), handle.getDesc(), false);
+                }
+                return super.mapValue(value);
+            }
         };
         reader.accept(new ClassVisitor(Opcodes.ASM9, new ClassRemapper(writer, remapper)) {
             @Override
@@ -623,6 +775,10 @@ public final class RoxyBytecodeRemapper {
                 return new MethodVisitor(Opcodes.ASM9, super.visitMethod(access, name, descriptor, signature, exceptions)) {
                     @Override
                     public void visitMethodInsn(int opcode, String owner, String method, String desc, boolean isInterface) {
+                        if (opcode == Opcodes.INVOKESTATIC && isJava17Shim(owner, method, desc)) {
+                            super.visitMethodInsn(opcode, "net/rasanovum/roxy/bridge/RoxyJava17Bridge", method, desc, false);
+                            return;
+                        }
                         if ((owner.equals("java/util/ArrayList") || owner.equals("java/util/List"))
                                 && desc.equals("()Ljava/lang/Object;")
                                 && (method.equals("getFirst") || method.equals("removeFirst")
@@ -647,6 +803,11 @@ public final class RoxyBytecodeRemapper {
         return writer.toByteArray();
     }
 
+    private static boolean isJava17Shim(String owner, String method, String desc) {
+        return owner.equals("java/lang/Integer") && (method.equals("compress") || method.equals("expand")) && desc.equals("(II)I")
+                || owner.equals("java/lang/Long") && method.equals("expand") && desc.equals("(JJ)J")
+                || owner.equals("java/lang/Math") && method.equals("clamp") && (desc.equals("(FFF)F") || desc.equals("(JII)I"));
+    }
     private static byte[] relocateEmbeddium(byte[] input) {
         ClassReader reader = new ClassReader(input);
         ClassWriter writer = new ClassWriter(reader, 0);
@@ -661,6 +822,7 @@ public final class RoxyBytecodeRemapper {
                         case "net/irisshaders/iris/helpers/StringPair" -> "net/coderbot/iris/shaderpack/StringPair";
                         case "net/irisshaders/iris/pipeline/transform/ShaderPrinter" -> "net/coderbot/iris/pipeline/ShaderPrinter";
                         case "net/irisshaders/iris/shaderpack/programs/ProgramSet" -> "net/coderbot/iris/shaderpack/ProgramSet";
+                        case "net/irisshaders/iris/shaderpack/programs/ComputeSource" -> "net/coderbot/iris/shaderpack/ComputeSource";
                         case "net/irisshaders/iris/shaderpack/properties/PackDirectives" -> "net/coderbot/iris/shaderpack/PackDirectives";
                         case "net/irisshaders/iris/shaderpack/properties/ShaderProperties" -> "net/coderbot/iris/shaderpack/ShaderProperties";
                         case "net/irisshaders/iris/shadows/ShadowRenderer" -> "net/coderbot/iris/pipeline/ShadowRenderer";
@@ -683,6 +845,10 @@ public final class RoxyBytecodeRemapper {
             public Object mapValue(Object value) {
                 if (value instanceof String text) {
                     return text.replace("net/irisshaders/iris/pipeline/IrisRenderingPipeline", "net/coderbot/iris/pipeline/newshader/NewWorldRenderingPipeline")
+                            .replace("net/irisshaders/iris/pipeline/transform/ShaderPrinter", "net/coderbot/iris/pipeline/ShaderPrinter")
+                            .replace("net/irisshaders/iris/shaderpack/programs/ProgramSet", "net/coderbot/iris/shaderpack/ProgramSet")
+                            .replace("net/irisshaders/iris/shaderpack/programs/ComputeSource", "net/coderbot/iris/shaderpack/ComputeSource")
+                            .replace("net/irisshaders/iris/shaderpack/", "net/coderbot/iris/shaderpack/")
                             .replace("net/irisshaders/iris/targets/", "net/coderbot/iris/rendertarget/")
                             .replace("net/irisshaders/iris/gl/", "net/coderbot/iris/gl/")
                             .replace("net/irisshaders/iris/pipeline/", "net/coderbot/iris/pipeline/")
@@ -696,6 +862,18 @@ public final class RoxyBytecodeRemapper {
             }
         };
         reader.accept(new ClassRemapper(writer, remapper), 0);
+        return writer.toByteArray();
+    }
+
+    private static byte[] relocateFabricLoaderApi(byte[] input) {
+        ClassReader reader = new ClassReader(input);
+        ClassWriter writer = new ClassWriter(reader, 0);
+        reader.accept(new ClassRemapper(writer, new Remapper() {
+            @Override public String map(String name) {
+                String prefix = "net/fabricmc/loader/api/";
+                return name.startsWith(prefix) ? "net/rasanovum/roxyfabric/loader/api/" + name.substring(prefix.length()) : name;
+            }
+        }), 0);
         return writer.toByteArray();
     }
 
@@ -4136,8 +4314,7 @@ public final class RoxyBytecodeRemapper {
                 int firstArgument = isStatic ? 0 : 1;
                 int properties = firstArgument;
                 int key = properties + 1;
-                int registryManager = key + 1;
-                int dimensionEntry = registryManager + 1;
+                int dimensionEntry = key + 1;
                 int isClient = dimensionEntry + 2;
                 int debugWorld = isClient + 1;
                 int seed = debugWorld + 1;
@@ -4148,7 +4325,7 @@ public final class RoxyBytecodeRemapper {
                 if (!isStatic) method.visitVarInsn(Opcodes.ALOAD, 0);
                 method.visitVarInsn(Opcodes.ALOAD, properties);
                 method.visitVarInsn(Opcodes.ALOAD, key);
-                method.visitVarInsn(Opcodes.ALOAD, registryManager);
+                method.visitInsn(Opcodes.ACONST_NULL);
                 method.visitVarInsn(Opcodes.ALOAD, dimensionEntry);
                 method.visitVarInsn(Opcodes.ILOAD, isClient);
                 method.visitVarInsn(Opcodes.ILOAD, debugWorld);
@@ -5471,6 +5648,11 @@ public final class RoxyBytecodeRemapper {
                                     false
                             );
                             super.visitTypeInsn(Opcodes.CHECKCAST, FABRIC_CUSTOM_VALUE);
+                        } else if (opcode == Opcodes.INVOKEINTERFACE
+                                && owner.equals("net/fabricmc/loader/api/FabricLoader")
+                                && name.equals("isModLoaded") && descriptor.equals("(Ljava/lang/String;)Z")) {
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, LOADER_COMPAT, "isModLoaded",
+                                    "(Ljava/lang/Object;Ljava/lang/String;)Z", false);
                         } else {
                             super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
                         }

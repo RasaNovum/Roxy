@@ -30,3 +30,10 @@ versionRange = "[0.3.18.1,)"
 ordering = "NONE"
 side = "CLIENT"
 
+
+[[dependencies.${mod_id}]]
+modId = "oculus"
+mandatory = false
+versionRange = "[1.6.9a,)"
+ordering = "AFTER"
+side = "CLIENT"

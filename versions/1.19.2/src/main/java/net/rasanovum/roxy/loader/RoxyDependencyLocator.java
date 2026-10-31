@@ -32,7 +32,8 @@ public final class RoxyDependencyLocator extends AbstractJarFileDependencyLocato
     public List<IModFile> scanMods(Iterable<IModFile> loadedMods) {
         List<IModFile> mods = new ArrayList<>();
         IModFile voxy = null;
-        boolean fabricLoader = false;
+        boolean fabricLoader = RoxyDependencyLocator.class.getClassLoader()
+                .getResource("net/fabricmc/loader/impl/FabricLoaderImpl.class") != null;
         boolean c2meOpenCl = false;
         for (IModFile mod : loadedMods) {
             Path modPath = mod.getFilePath();
@@ -66,7 +67,7 @@ public final class RoxyDependencyLocator extends AbstractJarFileDependencyLocato
                     String name = original.substring(original.lastIndexOf('/') + 1);
                     String lower = name.toLowerCase(Locale.ROOT);
                     if (!RoxyNativePlatform.isCurrentPlatformJar(name, System.getProperty("os.name", ""), System.getProperty("os.arch", ""))) continue;
-                    if (lower.startsWith("lz4-java-") || lower.startsWith("mixinextras-fabric-") || (c2meOpenCl && lower.startsWith("lwjgl-zstd-"))) continue;
+                    if (lower.startsWith("mixinextras-fabric-") || (c2meOpenCl && lower.startsWith("lwjgl-zstd-"))) continue;
                     ZipEntry entry = zip.getEntry("META-INF/roxy-jars/" + name);
                     if (entry == null) throw new IOException("Missing Voxy library " + original);
                     try (InputStream input = zip.getInputStream(entry)) {
@@ -84,6 +85,7 @@ public final class RoxyDependencyLocator extends AbstractJarFileDependencyLocato
         Path path = mod.getFilePath();
         if (path == null || !path.getFileSystem().equals(java.nio.file.FileSystems.getDefault()) || !Files.isRegularFile(path)) return false;
         try (ZipFile zip = new ZipFile(path.toFile())) {
+            if (zip.getEntry("net/fabricmc/loader/api/FabricLoader.class") != null) return true;
             return zip.stream().anyMatch(entry -> {
                 String name = entry.getName().toLowerCase(Locale.ROOT);
                 return name.startsWith("meta-inf/jars/forgified-fabric-loader-") && name.endsWith("-full.jar");
@@ -106,6 +108,7 @@ public final class RoxyDependencyLocator extends AbstractJarFileDependencyLocato
         return output;
     }
 }
+
 
 
 

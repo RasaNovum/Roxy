@@ -1,4 +1,4 @@
-package net.fabricmc.loader.api.metadata;
+package net.rasanovum.roxyfabric.loader.api.metadata;
 
 public interface CustomValue {
     String getAsString();

@@ -1,0 +1,14 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "refmap": "roxy.refmap.json",
+  "package": "net.rasanovum.roxy.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [],
+  "client": [
+    "RoxyVoxyIngestSnapshotMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
