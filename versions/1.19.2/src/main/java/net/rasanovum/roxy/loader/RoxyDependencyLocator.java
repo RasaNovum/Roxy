@@ -50,7 +50,7 @@ public final class RoxyDependencyLocator extends AbstractJarFileDependencyLocato
             if (!fabricLoader) {
                 try (InputStream input = RoxyDependencyLocator.class.getResourceAsStream("/META-INF/jars/roxy-fabric-stubs.jar")) {
                     if (input == null) throw new IOException("Missing Fabric fallback stubs");
-                    mods.add(library(extract(input, "roxy-fabric-stubs.jar")));
+                    mods.add(library(remapStubs(extract(input, "roxy-fabric-stubs.jar"))));
                 }
             }
             try (ZipFile zip = new ZipFile(voxy.getFilePath().toFile())) {
@@ -99,6 +99,30 @@ public final class RoxyDependencyLocator extends AbstractJarFileDependencyLocato
         var result = createMod("GAMELIBRARY", path);
         if (result.file() == null) throw new IllegalStateException("Roxy: invalid library " + path, result.ex());
         return result.file();
+    }
+
+    private static Path remapStubs(Path input) throws IOException {
+        RoxyMappings mappings = RoxyMappings.load();
+        Path output = Files.createTempFile("roxy-jij-remapped-", "-fabric-stubs.jar");
+        output.toFile().deleteOnExit();
+        try (ZipFile jar = new ZipFile(input.toFile());
+             java.util.zip.ZipOutputStream writer = new java.util.zip.ZipOutputStream(Files.newOutputStream(output))) {
+            var entries = jar.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry source = entries.nextElement();
+                ZipEntry target = new ZipEntry(source.getName());
+                if (source.getTime() >= 0) target.setTime(source.getTime());
+                writer.putNextEntry(target);
+                if (!source.isDirectory()) {
+                    try (InputStream content = jar.getInputStream(source)) {
+                        if (source.getName().endsWith(".class")) writer.write(mappings.remapRuntime(content.readAllBytes()));
+                        else content.transferTo(writer);
+                    }
+                }
+                writer.closeEntry();
+            }
+        }
+        return output;
     }
 
     private static Path extract(InputStream input, String name) throws IOException {

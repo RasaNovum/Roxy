@@ -23,6 +23,7 @@ final class RoxyFabricLoaderBridge implements FabricLoader {
 
     @Override
     public boolean isModLoaded(String modId) {
+        modId = RoxyFabricLoaderImpl.forgeId(modId);
         ModList modList = ModList.get();
         return (modList != null && modList.isLoaded(modId))
                 || modId.equals("voxy");
@@ -35,6 +36,7 @@ final class RoxyFabricLoaderBridge implements FabricLoader {
 
     @Override
     public Optional<ModContainer> getModContainer(String modId) {
+        modId = RoxyFabricLoaderImpl.forgeId(modId);
         ModList modList = ModList.get();
         if (modList != null) {
             Optional<ModContainer> loaded = modList.getModContainerById(modId).map(RoxyModContainer::new);

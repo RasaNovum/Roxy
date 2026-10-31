@@ -96,8 +96,17 @@ public final class RoxyFabricLoaderImpl implements FabricLoader {
         }
     }
 
+    static String forgeId(String modId) {
+        return switch (modId) {
+            case "iris" -> "oculus";
+            case "sodium" -> "embeddium";
+            default -> modId;
+        };
+    }
+
     @Override
     public boolean isModLoaded(String modId) {
+        modId = forgeId(modId);
         ModList modList = ModList.get();
         return modList != null && modList.isLoaded(modId);
     }
@@ -109,6 +118,7 @@ public final class RoxyFabricLoaderImpl implements FabricLoader {
 
     @Override
     public Optional<ModContainer> getModContainer(String modId) {
+        modId = forgeId(modId);
         ModList modList = ModList.get();
         if (modList != null) {
             Optional<ModContainer> container = modList.getModContainerById(modId).map(NeoModContainer::new);

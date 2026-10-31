@@ -32,7 +32,8 @@ public final class RoxyDependencyLocator extends AbstractJarFileDependencyLocato
     public List<IModFile> scanMods(Iterable<IModFile> loadedMods) {
         List<IModFile> mods = new ArrayList<>();
         IModFile voxy = null;
-        boolean fabricLoader = false;
+        boolean fabricLoader = RoxyDependencyLocator.class.getClassLoader()
+                .getResource("net/fabricmc/loader/impl/FabricLoaderImpl.class") != null;
         boolean c2meOpenCl = false;
         for (IModFile mod : loadedMods) {
             Path modPath = mod.getFilePath();
@@ -49,7 +50,7 @@ public final class RoxyDependencyLocator extends AbstractJarFileDependencyLocato
             if (!fabricLoader) {
                 try (InputStream input = RoxyDependencyLocator.class.getResourceAsStream("/META-INF/jars/roxy-fabric-stubs.jar")) {
                     if (input == null) throw new IOException("Missing Fabric fallback stubs");
-                    mods.add(library(extract(input, "roxy-fabric-stubs.jar")));
+                    mods.add(library(remapStubs(extract(input, "roxy-fabric-stubs.jar"))));
                 }
             }
             try (ZipFile zip = new ZipFile(voxy.getFilePath().toFile())) {
@@ -66,7 +67,7 @@ public final class RoxyDependencyLocator extends AbstractJarFileDependencyLocato
                     String name = original.substring(original.lastIndexOf('/') + 1);
                     String lower = name.toLowerCase(Locale.ROOT);
                     if (!RoxyNativePlatform.isCurrentPlatformJar(name, System.getProperty("os.name", ""), System.getProperty("os.arch", ""))) continue;
-                    if (lower.startsWith("lz4-java-") || lower.startsWith("mixinextras-fabric-") || (c2meOpenCl && lower.startsWith("lwjgl-zstd-"))) continue;
+                    if (lower.startsWith("mixinextras-fabric-") || (c2meOpenCl && lower.startsWith("lwjgl-zstd-"))) continue;
                     ZipEntry entry = zip.getEntry("META-INF/roxy-jars/" + name);
                     if (entry == null) throw new IOException("Missing Voxy library " + original);
                     try (InputStream input = zip.getInputStream(entry)) {
@@ -84,6 +85,7 @@ public final class RoxyDependencyLocator extends AbstractJarFileDependencyLocato
         Path path = mod.getFilePath();
         if (path == null || !path.getFileSystem().equals(java.nio.file.FileSystems.getDefault()) || !Files.isRegularFile(path)) return false;
         try (ZipFile zip = new ZipFile(path.toFile())) {
+            if (zip.getEntry("net/fabricmc/loader/api/FabricLoader.class") != null) return true;
             return zip.stream().anyMatch(entry -> {
                 String name = entry.getName().toLowerCase(Locale.ROOT);
                 return name.startsWith("meta-inf/jars/forgified-fabric-loader-") && name.endsWith("-full.jar");
@@ -99,6 +101,30 @@ public final class RoxyDependencyLocator extends AbstractJarFileDependencyLocato
         return result.file();
     }
 
+    private static Path remapStubs(Path input) throws IOException {
+        RoxyMappings mappings = RoxyMappings.load();
+        Path output = Files.createTempFile("roxy-jij-remapped-", "-fabric-stubs.jar");
+        output.toFile().deleteOnExit();
+        try (ZipFile jar = new ZipFile(input.toFile());
+             java.util.zip.ZipOutputStream writer = new java.util.zip.ZipOutputStream(Files.newOutputStream(output))) {
+            var entries = jar.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry source = entries.nextElement();
+                ZipEntry target = new ZipEntry(source.getName());
+                if (source.getTime() >= 0) target.setTime(source.getTime());
+                writer.putNextEntry(target);
+                if (!source.isDirectory()) {
+                    try (InputStream content = jar.getInputStream(source)) {
+                        if (source.getName().endsWith(".class")) writer.write(mappings.remapRuntime(content.readAllBytes()));
+                        else content.transferTo(writer);
+                    }
+                }
+                writer.closeEntry();
+            }
+        }
+        return output;
+    }
+
     private static Path extract(InputStream input, String name) throws IOException {
         Path output = Files.createTempFile("roxy-jij-", "-" + name);
         output.toFile().deleteOnExit();
@@ -106,5 +132,6 @@ public final class RoxyDependencyLocator extends AbstractJarFileDependencyLocato
         return output;
     }
 }
+
 
 

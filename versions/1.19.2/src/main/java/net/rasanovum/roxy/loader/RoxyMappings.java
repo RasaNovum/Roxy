@@ -41,7 +41,16 @@ public final class RoxyMappings {
     private RoxyMappings runtimeMappings;
     private boolean runtimeMode;
     private Map<String, List<String>> hierarchy = Map.of();
+    private Map<OwnerName, List<MemberKey>> reflectionFields = Map.of();
+    private Map<OwnerName, List<MemberKey>> reflectionMethods = Map.of();
     private static volatile RoxyMappings activeRuntime;
+    private static final ClassValue<java.util.concurrent.ConcurrentMap<ReflectionKey, String>> REFLECTION_NAMES = new ClassValue<>() {
+        @Override protected java.util.concurrent.ConcurrentMap<ReflectionKey, String> computeValue(Class<?> type) {
+            return new java.util.concurrent.ConcurrentHashMap<>();
+        }
+    };
+    private record ReflectionKey(String name, String parameters, boolean method) {}
+
     private final Map<String, String> classes;
     private final Map<MemberKey, String> fields;
     private final Map<MemberKey, String> methods;
@@ -132,9 +141,19 @@ public final class RoxyMappings {
         }
         mappings.runtimeMappings = new RoxyMappings(Map.of(), fields, methods);
         mappings.runtimeMappings.runtimeMode = true;
+        mappings.runtimeMappings.reflectionFields = indexReflection(fields);
+        mappings.runtimeMappings.reflectionMethods = indexReflection(methods);
         mappings.runtimeMappings.hierarchy = readHierarchy();
         activeRuntime = mappings.runtimeMappings;
         return mappings;
+    }
+
+    private static Map<OwnerName, List<MemberKey>> indexReflection(Map<MemberKey, String> members) {
+        Map<OwnerName, List<MemberKey>> result = new HashMap<>();
+        for (MemberKey key : members.keySet()) {
+            result.computeIfAbsent(new OwnerName(key.owner(), key.name()), ignored -> new ArrayList<>()).add(key);
+        }
+        return result;
     }
 
     private static Map<String, List<String>> readHierarchy() throws IOException {
@@ -155,7 +174,7 @@ public final class RoxyMappings {
     }
 
     public byte[] remapRuntime(byte[] bytes) {
-        if (!FMLEnvironment.production) return bytes;
+        if (!FMLEnvironment.production) return relocateJoml(bytes);
         RoxyMappings runtime = runtimeMappings;
         if (runtime == null) throw new IllegalStateException("Roxy: Forge runtime mappings not loaded");
         ClassNode node = new ClassNode();
@@ -201,6 +220,17 @@ public final class RoxyMappings {
             }
         }
         patchReflection(node);
+        for (MethodNode method : node.methods) {
+            for (AbstractInsnNode instruction : method.instructions) {
+                if (!(instruction instanceof org.objectweb.asm.tree.InvokeDynamicInsnNode call)
+                        || !call.bsm.getOwner().equals("java/lang/invoke/LambdaMetafactory")
+                        || call.bsmArgs.length == 0 || !(call.bsmArgs[0] instanceof Type signature)) continue;
+                Type result = Type.getReturnType(call.desc);
+                if (result.getSort() == Type.OBJECT && isMinecraftClass(result.getInternalName())) {
+                    call.name = runtime.mapRuntimeMember(runtime.methods, result.getInternalName(), call.name, signature.getDescriptor());
+                }
+            }
+        }
         String className = node.name;
         String inheritedOwner = target != null && isMinecraftClass(target) ? target : node.superName;
         Set<String> declaredFields = new HashSet<>();
@@ -226,7 +256,39 @@ public final class RoxyMappings {
                 return isMinecraftClass(owner) ? runtime.mapRuntimeMember(runtime.methods, owner, name, desc) : name;
             }
         }));
+        return relocateJoml(writer.toByteArray());
+    }
+
+    private static byte[] relocateJoml(byte[] bytes) {
+        ClassReader reader = new ClassReader(bytes);
+        ClassWriter writer = new ClassWriter(reader, 0);
+        reader.accept(new ClassRemapper(writer, new Remapper() {
+            @Override public String map(String name) {
+                return name.startsWith("org/joml/") ? "net/rasanovum/roxyjoml/" + name.substring(9) : name;
+            }
+            @Override public Object mapValue(Object value) {
+                if (value instanceof String text) {
+                    return text.replace("org/joml/", "net/rasanovum/roxyjoml/")
+                            .replace("org.joml.", "net.rasanovum.roxyjoml.");
+                }
+                return super.mapValue(value);
+            }
+        }), 0);
         return writer.toByteArray();
+    }
+
+    private static void writeShadedJoml(Path source, Path output) throws IOException {
+        Files.createDirectories(output.toAbsolutePath().getParent());
+        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(source.toFile());
+             var writer = new java.util.zip.ZipOutputStream(Files.newOutputStream(output))) {
+            var entries = zip.stream().filter(entry -> !entry.isDirectory() && entry.getName().startsWith("org/joml/")
+                    && entry.getName().endsWith(".class")).sorted(java.util.Comparator.comparing(java.util.zip.ZipEntry::getName)).toList();
+            for (var entry : entries) {
+                writer.putNextEntry(new java.util.zip.ZipEntry("net/rasanovum/roxyjoml/" + entry.getName().substring(9)));
+                try (InputStream input = zip.getInputStream(entry)) { writer.write(relocateJoml(input.readAllBytes())); }
+                writer.closeEntry();
+            }
+        }
     }
 
     public static byte[] patchRuntimeReflection(byte[] bytes) {
@@ -241,6 +303,10 @@ public final class RoxyMappings {
     }
 
     public static void main(String[] args) throws IOException {
+        if (args.length == 3 && args[0].equals("--shade-joml")) {
+            writeShadedJoml(Paths.get(args[1]), Paths.get(args[2]));
+            return;
+        }
         if (args.length == 3 && args[0].equals("--hierarchy")) {
             writeHierarchy(Paths.get(args[1]), Paths.get(args[2]));
             return;
@@ -251,6 +317,13 @@ public final class RoxyMappings {
             for (Path path : paths.filter(Files::isRegularFile).filter(p -> p.toString().endsWith(".class")).toList()) {
                 byte[] original = Files.readAllBytes(path);
                 byte[] patched = patchRuntimeReflection(original);
+                String name = new ClassReader(patched).getClassName();
+                if (!name.equals("net/rasanovum/roxy/loader/RoxyMappings")
+                        && !name.startsWith("net/rasanovum/roxy/loader/RoxyMappings$")
+                        && !name.equals("net/rasanovum/roxy/loader/RoxyBytecodeRemapper")
+                        && !name.startsWith("net/rasanovum/roxy/loader/RoxyBytecodeRemapper$")) {
+                    patched = relocateJoml(patched);
+                }
                 if (patched != original) Files.write(path, patched);
             }
         }
@@ -353,13 +426,24 @@ public final class RoxyMappings {
                 }
             }
         }
-        Set<String> matches = new HashSet<>();
+        StringBuilder descriptor = new StringBuilder("(");
+        if (parameters != null) for (Class<?> parameter : parameters) descriptor.append(Type.getDescriptor(parameter));
+        descriptor.append(')');
+        ReflectionKey key = new ReflectionKey(name, descriptor.toString(), method);
+        RoxyMappings resolved = runtime;
+        return REFLECTION_NAMES.get(type).computeIfAbsent(key,
+                ignored -> resolved.resolveReflectionName(type, name, descriptor.toString(), method));
+    }
+
+    public static boolean runtimeMethodMatches(java.lang.reflect.Method method, String name) {
+        return method.getName().equals(name)
+                || method.getName().equals(runtimeReflectName(method.getDeclaringClass(), name, method.getParameterTypes(), true));
+    }
+
+    private String resolveReflectionName(Class<?> type, String name, String parameterDescriptor, boolean method) {
         Set<Class<?>> visited = new HashSet<>();
         List<Class<?>> pending = new ArrayList<>();
         pending.add(type);
-        StringBuilder prefix = new StringBuilder("(");
-        if (parameters != null) for (Class<?> parameter : parameters) prefix.append(Type.getDescriptor(parameter));
-        prefix.append(')');
         for (int i = 0; i < pending.size(); i++) {
             Class<?> current = pending.get(i);
             if (!visited.add(current)) continue;
@@ -367,14 +451,15 @@ public final class RoxyMappings {
             for (Class<?> iface : current.getInterfaces()) pending.add(iface);
             String owner = current.getName().replace('.', '/');
             if (!isMinecraftClass(owner)) continue;
-            Map<MemberKey, String> members = method ? runtime.methods : runtime.fields;
-            for (Map.Entry<MemberKey, String> entry : members.entrySet()) {
-                MemberKey key = entry.getKey();
-                if (key.owner().equals(owner) && key.name().equals(name)
-                        && (!method || key.descriptor().startsWith(prefix.toString()))) matches.add(entry.getValue());
+            Map<MemberKey, String> members = method ? methods : fields;
+            Map<OwnerName, List<MemberKey>> index = method ? reflectionMethods : reflectionFields;
+            Set<String> matches = new HashSet<>();
+            for (MemberKey key : index.getOrDefault(new OwnerName(owner, name), List.of())) {
+                if (!method || key.descriptor().startsWith(parameterDescriptor)) matches.add(members.get(key));
             }
+            if (!matches.isEmpty()) return matches.size() == 1 ? matches.iterator().next() : name;
         }
-        return matches.size() == 1 ? matches.iterator().next() : name;
+        return name;
     }
 
     private String mapRuntimeMember(Map<MemberKey, String> members, String owner, String name, String desc) {

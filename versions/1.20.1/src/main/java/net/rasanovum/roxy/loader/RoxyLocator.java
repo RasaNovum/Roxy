@@ -55,8 +55,7 @@ public final class RoxyLocator extends net.minecraftforge.fml.loading.moddiscove
         byte[] packMetadata = readOwnResource(ownPaths, "pack.mcmeta");
         if (packMetadata == null) throw new IOException("Roxy resource pack metadata is missing");
         String toml = new String(metadata, StandardCharsets.UTF_8)
-                .replace("modLoader = \"javafml\"", "modLoader = \"lowcodefml\"")
-                .replaceAll("(?ms)^\\[\\[mixins]]\\s*\\Rconfig\\s*=\\s*\"[^\"]+\"\\s*", "");
+                .replace("modLoader = \"javafml\"", "modLoader = \"lowcodefml\"");
 
         Path output = Files.createTempFile("roxy-metadata-", ".jar");
         output.toFile().deleteOnExit();
