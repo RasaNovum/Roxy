@@ -477,6 +477,93 @@ public final class RoxyBytecodeRemapper {
                 instruction = next;
             }
         }
+        if (name.equals(VOXY_IRIS_PIPELINE_DATA)) {
+            boolean foundUniformLayout = false;
+            boolean foundUniformUpdater = false;
+            for (var method : node.methods) {
+                if (method.name.equals("createUniformLayoutStructAndUpdater")) {
+                    foundUniformLayout = true;
+                    int orderingSites = 0;
+                    int sizeSites = 0;
+                    int glslSites = 0;
+                    for (var instruction = method.instructions.getFirst(); instruction != null; instruction = instruction.getNext()) {
+                        if (!(instruction instanceof org.objectweb.asm.tree.MethodInsnNode call)
+                                || call.getOpcode() != Opcodes.INVOKESTATIC
+                                || !call.owner.equals(VOXY_IRIS_PIPELINE_DATA)) continue;
+                        if (call.name.equals("getUniformOrdering") && call.desc.equals("(Lnet/irisshaders/iris/gl/uniform/UniformType;)I")) {
+                            var adjustment = new org.objectweb.asm.tree.InsnList();
+                            adjustment.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, 3));
+                            adjustment.add(new org.objectweb.asm.tree.FieldInsnNode(Opcodes.GETFIELD,
+                                    VOXY_IRIS_PIPELINE_DATA + "$UniformWritingHolder", "name", "Ljava/lang/String;"));
+                            adjustment.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, 3));
+                            adjustment.add(new org.objectweb.asm.tree.FieldInsnNode(Opcodes.GETFIELD,
+                                    VOXY_IRIS_PIPELINE_DATA + "$UniformWritingHolder", "type", "Lnet/irisshaders/iris/gl/uniform/UniformType;"));
+                            adjustment.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKESTATIC,
+                                    "net/rasanovum/roxyhost/RoxyLegacyUniformBridge", "adjustCameraUniformOrdering",
+                                    "(ILjava/lang/String;Ljava/lang/Object;)I", false));
+                            method.instructions.insert(call, adjustment);
+                            orderingSites++;
+                        } else if (call.name.equals("getSizeAndAlignment")
+                                && call.desc.equals("(Lnet/irisshaders/iris/gl/uniform/UniformType;)I")) {
+                            var shift = call.getNext();
+                            while (shift != null && shift.getOpcode() < 0) shift = shift.getNext();
+                            if (shift == null || shift.getOpcode() != Opcodes.ICONST_5)
+                                throw new IllegalStateException("Roxy: unsupported Voxy uniform size/alignment layout");
+                            shift = shift.getNext();
+                            while (shift != null && shift.getOpcode() < 0) shift = shift.getNext();
+                            if (shift == null || shift.getOpcode() != Opcodes.ISHR)
+                                throw new IllegalStateException("Roxy: unsupported Voxy uniform size/alignment shift");
+                            var adjustment = new org.objectweb.asm.tree.InsnList();
+                            adjustment.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, 5));
+                            adjustment.add(new org.objectweb.asm.tree.FieldInsnNode(Opcodes.GETFIELD,
+                                    VOXY_IRIS_PIPELINE_DATA + "$UniformWritingHolder", "name", "Ljava/lang/String;"));
+                            adjustment.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, 5));
+                            adjustment.add(new org.objectweb.asm.tree.FieldInsnNode(Opcodes.GETFIELD,
+                                    VOXY_IRIS_PIPELINE_DATA + "$UniformWritingHolder", "type", "Lnet/irisshaders/iris/gl/uniform/UniformType;"));
+                            adjustment.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKESTATIC,
+                                    "net/rasanovum/roxyhost/RoxyLegacyUniformBridge", "adjustCameraUniformWordCount",
+                                    "(ILjava/lang/String;Ljava/lang/Object;)I", false));
+                            method.instructions.insert(shift, adjustment);
+                            sizeSites++;
+                        } else if (call.name.equals("convertToGlslType")
+                                && call.desc.equals("(Lnet/irisshaders/iris/gl/uniform/UniformType;)Ljava/lang/String;")) {
+                            var adjustment = new org.objectweb.asm.tree.InsnList();
+                            adjustment.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, 7));
+                            adjustment.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKEINTERFACE,
+                                    "it/unimi/dsi/fastutil/ints/Int2ObjectMap$Entry", "getValue", "()Ljava/lang/Object;", true));
+                            adjustment.add(new org.objectweb.asm.tree.TypeInsnNode(Opcodes.CHECKCAST,
+                                    VOXY_IRIS_PIPELINE_DATA + "$UniformWritingHolder"));
+                            adjustment.add(new org.objectweb.asm.tree.FieldInsnNode(Opcodes.GETFIELD,
+                                    VOXY_IRIS_PIPELINE_DATA + "$UniformWritingHolder", "name", "Ljava/lang/String;"));
+                            adjustment.add(new org.objectweb.asm.tree.VarInsnNode(Opcodes.ALOAD, 7));
+                            adjustment.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKEINTERFACE,
+                                    "it/unimi/dsi/fastutil/ints/Int2ObjectMap$Entry", "getValue", "()Ljava/lang/Object;", true));
+                            adjustment.add(new org.objectweb.asm.tree.TypeInsnNode(Opcodes.CHECKCAST,
+                                    VOXY_IRIS_PIPELINE_DATA + "$UniformWritingHolder"));
+                            adjustment.add(new org.objectweb.asm.tree.FieldInsnNode(Opcodes.GETFIELD,
+                                    VOXY_IRIS_PIPELINE_DATA + "$UniformWritingHolder", "type", "Lnet/irisshaders/iris/gl/uniform/UniformType;"));
+                            adjustment.add(new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKESTATIC,
+                                    "net/rasanovum/roxyhost/RoxyLegacyUniformBridge", "adjustCameraUniformGlslType",
+                                    "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/String;", false));
+                            method.instructions.insert(call, adjustment);
+                            glslSites++;
+                        }
+                    }
+                    if (orderingSites != 1 || sizeSites < 1 || glslSites != 1)
+                        throw new IllegalStateException("Roxy: unsupported Voxy camera uniform layout call sites");
+                } else if (method.name.equals("lambda$createUniformLayoutStructAndUpdater$0")
+                        && method.desc.equals("([Ljava/util/function/LongConsumer;J)V")) {
+                    foundUniformUpdater = true;
+                    var firstOpcode = method.instructions.getFirst();
+                    while (firstOpcode != null && firstOpcode.getOpcode() < 0) firstOpcode = firstOpcode.getNext();
+                    if (firstOpcode == null) throw new IllegalStateException("Roxy: empty Voxy uniform updater");
+                    method.instructions.insertBefore(firstOpcode, new org.objectweb.asm.tree.MethodInsnNode(Opcodes.INVOKESTATIC,
+                            "net/rasanovum/roxyhost/RoxyLegacyUniformBridge", "beginCameraUniformUpdate", "()V", false));
+                }
+            }
+            if (!foundUniformLayout || !foundUniformUpdater)
+                throw new IllegalStateException("Roxy: unsupported Voxy camera uniform updater ABI");
+        }
         ClassWriter writer = new RoxyClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         node.accept(writer);
         return writer.toByteArray();
@@ -543,6 +630,9 @@ public final class RoxyBytecodeRemapper {
                             super.visitVarInsn(Opcodes.ALOAD, 4);
                             super.visitMethodInsn(Opcodes.INVOKESTATIC, "net/rasanovum/roxyhost/RoxyLegacyUniformBridge",
                                     "registerRelativeEyePosition", "(Ljava/lang/Object;)V", false);
+                            super.visitVarInsn(Opcodes.ALOAD, 4);
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, "net/rasanovum/roxyhost/RoxyLegacyUniformBridge",
+                                    "registerCameraPositionUniforms", "(Ljava/lang/Object;)V", false);
                             return;
                         }
                         if (opcode == Opcodes.INVOKEINTERFACE && owner.equals("net/irisshaders/iris/gl/uniform/UniformHolder")
