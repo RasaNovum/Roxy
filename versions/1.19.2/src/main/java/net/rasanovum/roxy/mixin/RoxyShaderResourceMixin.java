@@ -67,6 +67,9 @@ public final class RoxyShaderResourceMixin {
             source = RoxyFogShader.patch(path, source);
             source = RoxyIceFaceCullingShader.patch(path, source);
             source = RoxyModelTintShader.patch(path, source);
+            if (path.endsWith("/assets/voxy/shaders/chunkoutline/outline.vsh")) {
+                source = source.replace("if (!shouldRender(origin))", "if (false)");
+            }
             if (path.endsWith("/assets/voxy/shaders/lod/quad_util.glsl")) {
                 source = source.replace(
                         "quad.basePoint = (quadStart*lodScale)+vec3(baseSection<<5);",
