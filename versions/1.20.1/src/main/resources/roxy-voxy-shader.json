@@ -1,0 +1,36 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "refmap": "roxy.refmap.json",
+  "package": "net.rasanovum.roxy.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "client": [
+    "tfc.RoxyTfcTickMixin",
+    "tfc.RoxyTfcChunkDataMixin",
+    "tfc.RoxyTfcCalendarMixin",
+    "tfc.RoxyTfcImportMixin",
+    "tfc.RoxyTfcIngestMixin",
+    "RoxyIrisReloadMixin",
+    "RoxyLodEntityFrameMixin",
+    "RoxyLodIrisShaderMixin",
+    "RoxyLodIrisExtendedShaderMixin",
+    "RoxyLodColorwheelSourcesMixin",
+    "RoxyLodColorwheelProgramMixin",
+    "RoxyClientLevelEntityMixin",
+    "RoxyShaderResourceMixin",
+    "RoxySoftwareRasterizerMixin",
+    "RoxyFogRendererMixin",
+    "RoxyBetterFogVoxyBridgeMixin",
+    "RoxyFogWeatherMixin",
+    "RoxyFogDawnMixin",
+    "RoxyFogHorizonMixin",
+    "RoxyGameRendererMixin",
+    "RoxyGPUBoosterConfigMixin",
+    "RoxyIrisRenderTargetMixin",
+    "RoxyIrisLevelRendererMixin"
+  ],
+  "server": [],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
