@@ -8,9 +8,14 @@ import java.util.Map;
 import java.util.Set;
 import net.minecraft.network.chat.Component;
 import net.minecraft.client.gui.screens.Screen;
+import net.rasanovum.roxy.fog.RoxyFogConfig;
 import me.jellysquid.mods.sodium.client.gui.options.OptionGroup;
 import me.jellysquid.mods.sodium.client.gui.options.OptionImpl;
+import me.jellysquid.mods.sodium.client.gui.options.Option;
+import me.jellysquid.mods.sodium.client.gui.options.OptionFlag;
+import me.jellysquid.mods.sodium.client.gui.options.OptionImpact;
 import me.jellysquid.mods.sodium.client.gui.options.OptionPage;
+import me.jellysquid.mods.sodium.client.gui.options.control.Control;
 import me.jellysquid.mods.sodium.client.gui.options.control.ControlValueFormatter;
 import me.jellysquid.mods.sodium.client.gui.options.control.CyclingControl;
 import me.jellysquid.mods.sodium.client.gui.options.control.SliderControl;
@@ -30,8 +35,10 @@ public final class RoxyEmbeddiumOptions {
         VoxyStorage storage = VoxyStorage.create();
         if (storage == null) return null;
         OptionGroup.Builder group = OptionGroup.createBuilder();
-        group.add(bool(storage, "enabled", "Voxy"));
-        group.add(bool(storage, "enableRendering", "LOD rendering"));
+        OptionImpl<VoxyData, Boolean> voxyEnabled = bool(storage, "enabled", "Voxy");
+        OptionImpl<VoxyData, Boolean> renderingEnabled = bool(storage, "enableRendering", "LOD rendering");
+        group.add(voxyEnabled);
+        group.add(renderingEnabled);
         group.add(bool(storage, "ingestEnabled", "Record loaded chunks"));
         group.add(integer(storage, "serviceThreads", "Worker threads", 1,
                 Math.max(1, Runtime.getRuntime().availableProcessors()), 1));
@@ -39,7 +46,83 @@ public final class RoxyEmbeddiumOptions {
         group.add(distance(storage));
         group.add(bool(storage, "dontUseSodiumBuilderThreads", "Separate builder threads"));
         group.add(enumOption(storage));
-        return new OptionPage(Component.literal("Roxy"), ImmutableList.of(group.build()));
+        return new OptionPage(Component.literal("Roxy"), ImmutableList.of(group.build(),
+                fogGroup(new FogStorage(), storage, voxyEnabled, renderingEnabled)));
+    }
+
+    private static OptionGroup fogGroup(FogStorage storage, VoxyStorage voxy,
+            OptionImpl<VoxyData, Boolean> voxyEnabled, OptionImpl<VoxyData, Boolean> renderingEnabled) {
+        OptionGroup.Builder group = OptionGroup.createBuilder();
+        OptionImpl<FogData, Boolean> enabled = OptionImpl.createBuilder(Boolean.class, storage)
+                .setName(Component.translatable("roxy.fog.enabled"))
+                .setTooltip(Component.translatable("roxy.fog.enabled.tooltip"))
+                .setBinding((data, value) -> data.enabled = value, data -> data.enabled)
+                .setControl(TickBoxControl::new)
+                .build();
+        storage.enabledOption = enabled;
+        Option<Boolean> enabledOption = dynamic(enabled,
+                () -> fogAvailable(voxy, voxyEnabled, renderingEnabled), TickBoxControl::new);
+        group.add(enabledOption);
+        group.add(fogRange(storage, "start", "roxy.fog.start", 0, 2047,
+                () -> fogAvailable(voxy, voxyEnabled, renderingEnabled) && enabledOption.getValue()));
+        group.add(fogRange(storage, "end", "roxy.fog.end", 1, 2048,
+                () -> fogAvailable(voxy, voxyEnabled, renderingEnabled) && enabledOption.getValue()));
+        return group.build();
+    }
+
+    private static Option<Integer> fogRange(FogStorage storage, String field, String key,
+            int min, int max, java.util.function.BooleanSupplier enabled) {
+        OptionImpl<FogData, Integer> option = OptionImpl.createBuilder(Integer.class, storage)
+                .setName(Component.translatable(key))
+                .setTooltip(Component.translatable(key + ".tooltip"))
+                .setBinding((data, value) -> {
+                    if (field.equals("start")) data.startChunks = value;
+                    else data.endChunks = value;
+                }, data -> field.equals("start") ? data.startChunks : data.endChunks)
+                .setControl(value -> new SliderControl(value, min, max, 1,
+                        ControlValueFormatter.translateVariable("roxy.fog.chunks")))
+                .build();
+        if (field.equals("start")) storage.startOption = option;
+        else storage.endOption = option;
+        return dynamic(option, enabled, value -> new SliderControl(value, min, max, 1,
+                ControlValueFormatter.translateVariable("roxy.fog.chunks")));
+    }
+
+    private static <T> Option<T> dynamic(OptionImpl<FogData, T> option,
+            java.util.function.BooleanSupplier enabled, java.util.function.Function<Option<T>, Control<T>> control) {
+        return new Option<T>() {
+            private final Control<T> backingControl = control.apply(this);
+            @Override public Component getName() { return option.getName(); }
+            @Override public Component getTooltip() { return option.getTooltip(); }
+            @Override public OptionImpact getImpact() { return option.getImpact(); }
+            @Override public Control<T> getControl() { return backingControl; }
+            @Override public T getValue() { return option.getValue(); }
+            @Override public void setValue(T value) { option.setValue(value); }
+            @Override public void reset() { option.reset(); }
+            @Override public me.jellysquid.mods.sodium.client.gui.options.storage.OptionStorage<?> getStorage() { return option.getStorage(); }
+            @Override public boolean isAvailable() { return enabled.getAsBoolean(); }
+            @Override public boolean hasChanged() { return option.hasChanged(); }
+            @Override public void applyChanges() { option.applyChanges(); }
+            @Override public java.util.Collection<OptionFlag> getFlags() { return option.getFlags(); }
+        };
+    }
+
+    private static boolean fogAvailable(VoxyStorage voxy, OptionImpl<VoxyData, Boolean> voxyEnabled,
+            OptionImpl<VoxyData, Boolean> renderingEnabled) {
+        return voxy.isFogRenderingEnabled() && voxyEnabled.getValue() && renderingEnabled.getValue() && !shadersActive();
+    }
+
+    private static boolean shadersActive() {
+        try {
+            Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi", false,
+                    RoxyEmbeddiumOptions.class.getClassLoader());
+            Object instance = api.getMethod("getInstance").invoke(null);
+            return Boolean.TRUE.equals(api.getMethod("isShaderPackInUse").invoke(instance));
+        } catch (ClassNotFoundException exception) {
+            return false;
+        } catch (ReflectiveOperationException | LinkageError exception) {
+            return true;
+        }
     }
 
     private static OptionImpl<VoxyData, Boolean> bool(VoxyStorage storage, String key, String label) {
@@ -129,6 +212,10 @@ public final class RoxyEmbeddiumOptions {
             }
         }
 
+        private boolean isFogRenderingEnabled() {
+            return Boolean.TRUE.equals(values.get("enabled")) && Boolean.TRUE.equals(values.get("enableRendering"));
+        }
+
         @Override public VoxyData getData() { return new VoxyData(values); }
 
         @Override
@@ -151,6 +238,43 @@ public final class RoxyEmbeddiumOptions {
             } catch (ReflectiveOperationException exception) {
                 throw new IllegalStateException("Unable to apply Voxy settings", exception);
             }
+        }
+    }
+
+    private static final class FogStorage implements OptionStorage<FogData> {
+        private final FogData data = new FogData(RoxyFogConfig.get());
+        private OptionImpl<FogData, Boolean> enabledOption;
+        private OptionImpl<FogData, Integer> startOption;
+        private OptionImpl<FogData, Integer> endOption;
+
+        @Override public FogData getData() { return data; }
+
+        @Override
+        public void save() {
+            RoxyFogConfig.Settings settings = RoxyFogConfig.get();
+            settings.enabled = data.enabled;
+            settings.start = data.startChunks * 16;
+            settings.end = data.endChunks * 16;
+            settings.normalize();
+            data.set(settings);
+            RoxyFogConfig.save();
+            if (enabledOption != null) enabledOption.reset();
+            if (startOption != null) startOption.reset();
+            if (endOption != null) endOption.reset();
+        }
+    }
+
+    private static final class FogData {
+        private boolean enabled;
+        private int startChunks;
+        private int endChunks;
+
+        private FogData(RoxyFogConfig.Settings settings) { set(settings); }
+
+        private void set(RoxyFogConfig.Settings settings) {
+            enabled = settings.enabled;
+            startChunks = settings.start / 16;
+            endChunks = settings.end / 16;
         }
     }
 
