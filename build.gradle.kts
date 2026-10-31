@@ -1,3 +1,4 @@
+import java.io.File
 import net.neoforged.moddevgradle.internal.RunGameTask
 import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.api.tasks.bundling.Jar
@@ -156,7 +157,7 @@ subprojects {
                 dependsOn(packagedJar)
                 this.gameDirectory.set(gameDirectory)
                 classpathProvider.setFrom(configurations.named("runtimeClasspath"))
-                environmentProperty.put("MOD_CLASSES", "")
+                environmentProperty.put("MOD_CLASSES", File.pathSeparator)
                 jvmArgumentProviders.removeIf { it.javaClass.name.contains("ModFoldersProvider") }
                 doFirst {
                     val mods = gameDirectory.dir("mods").asFile
