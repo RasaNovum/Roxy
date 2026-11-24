@@ -16,11 +16,13 @@ plugins {
 
 rootProject.name = "Roxy"
 
+include(":roxy-core")
+
 prism {
-    version("1.21.11") {
-        neoforge()
-    }
     version("1.21.1") {
-        neoforge()
+        fabric()
+    }
+    version("1.20.1") {
+        fabric()
     }
 }
