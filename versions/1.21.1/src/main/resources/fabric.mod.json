@@ -11,8 +11,14 @@
   "icon": "assets/roxy/icon.png",
   "environment": "*",
   "entrypoints": {
+    "preLaunch": [
+      "net.rasanovum.roxy.fabric.RoxyPreLaunch"
+    ],
     "main": [
       "net.rasanovum.roxy.fabric.RoxyFabricMain"
+    ],
+    "client": [
+      "net.rasanovum.roxy.fabric.RoxyFabricClient"
     ]
   },
   "mixins": [

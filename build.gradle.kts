@@ -40,6 +40,22 @@ prism {
                 modCompileOnly("maven.modrinth:sodium:mc1.21.1-0.8.12-fabric")
                 modRuntimeOnly("maven.modrinth:sodium:mc1.21.1-0.8.12-fabric")
             }
+            rawLoom {
+                runs {
+                    configureEach {
+                        val voxyJar = providers.gradleProperty("roxyVoxyJar").orNull
+                        if (voxyJar != null) {
+                            vmArg("-Droxy.voxyJar=$voxyJar")
+                        }
+                    }
+                    named("client") {
+                        runDir = "run/fabric-client"
+                    }
+                    named("server") {
+                        runDir = "run/fabric-server"
+                    }
+                }
+            }
         }
     }
 
@@ -51,6 +67,22 @@ prism {
             dependencies {
                 modCompileOnly("maven.modrinth:sodium:mc1.20.1-0.5.13-fabric")
                 modRuntimeOnly("maven.modrinth:sodium:mc1.20.1-0.5.13-fabric")
+            }
+            rawLoom {
+                runs {
+                    configureEach {
+                        val voxyJar = providers.gradleProperty("roxyVoxyJar").orNull
+                        if (voxyJar != null) {
+                            vmArg("-Droxy.voxyJar=$voxyJar")
+                        }
+                    }
+                    named("client") {
+                        runDir = "run/fabric-client"
+                    }
+                    named("server") {
+                        runDir = "run/fabric-server"
+                    }
+                }
             }
         }
     }

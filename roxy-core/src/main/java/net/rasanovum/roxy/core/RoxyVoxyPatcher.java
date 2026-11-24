@@ -1,0 +1,301 @@
+package net.rasanovum.roxy.core;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.objectweb.asm.ClassReader;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
+
+public final class RoxyVoxyPatcher {
+    private static final String RELOCATED_JARS = "META-INF/roxy-jars/";
+    private static final Set<String> ALWAYS_EXCLUDED_CLIENT_MIXINS = Set.of(
+            "minecraft.MixinBlockableEventLoop",
+            "minecraft.MixinGPUSelect",
+            "minecraft.MixinDebugScreenEntryList",
+            "minecraft.MixinGlDebug",
+            "minecraft.MixinFogRenderer",
+            "sodium.MixinRenderRegionManager"
+    );
+    private static final Set<String> MC_1_20_1_EXCLUDED_CLIENT_MIXINS = Set.of(
+            "minecraft.MixinClientCommonPacketListenerImpl"
+    );
+
+    private RoxyVoxyPatcher() {
+    }
+
+    public static PatchedVoxyBundle patchOrLoadCached(PatchRequest request) throws IOException {
+        Path cacheRoot = request.cacheDir().toAbsolutePath().normalize();
+        Files.createDirectories(cacheRoot);
+
+        String cacheKey = computeCacheKey(request);
+        Path patchedJar = cacheRoot.resolve("roxy-patched-voxy-" + cacheKey + ".jar");
+        boolean cacheHit = Files.isRegularFile(patchedJar);
+        if (!cacheHit) {
+            Path tempJar = cacheRoot.resolve("roxy-patched-voxy-" + cacheKey + ".tmp");
+            try {
+                writePatchedJar(request, tempJar);
+                moveAtomically(tempJar, patchedJar);
+            } finally {
+                Files.deleteIfExists(tempJar);
+            }
+            pruneOldCacheEntries(cacheRoot, patchedJar.getFileName().toString());
+        }
+
+        List<Path> libraryJars = extractFilteredLibraries(request, cacheRoot.resolve("libs").resolve(cacheKey));
+        List<String> clientMixins = new ArrayList<>();
+        List<String> commonMixins = new ArrayList<>();
+        for (String config : request.descriptor().mixinConfigs()) {
+            if (config.equals("client.voxy.mixins.json")) {
+                clientMixins.add(config);
+            } else {
+                commonMixins.add(config);
+            }
+        }
+        return new PatchedVoxyBundle(
+                patchedJar,
+                List.copyOf(libraryJars),
+                request.descriptor(),
+                List.copyOf(clientMixins),
+                List.copyOf(commonMixins),
+                cacheHit
+        );
+    }
+
+    private static String computeCacheKey(PatchRequest request) {
+        String material = String.join("|",
+                request.descriptor().sha256(),
+                request.roxyVersion(),
+                RoxyBytecodePipeline.PIPELINE_VERSION,
+                request.profile().minecraftVersion(),
+                request.profile().runtimeNamespace().name(),
+                String.valueOf(request.profile().targetClassFileVersion()),
+                request.configFingerprint(),
+                String.valueOf(request.sodiumFogStorageAvailable()),
+                String.valueOf(request.nvidiumLoaded()),
+                String.valueOf(request.flashbackLoaded()),
+                String.valueOf(request.chunkyLoaded()),
+                String.valueOf(request.c2meOpenClLoaded())
+        );
+        return RoxyVoxyLocator.sha256Hex(material).substring(0, 16);
+    }
+
+    private static void writePatchedJar(PatchRequest request, Path destination) throws IOException {
+        Set<String> written = new HashSet<>();
+        boolean hasPackMcmeta = false;
+        try (ZipFile input = new ZipFile(request.originalVoxyJar().toFile());
+             ZipOutputStream output = new ZipOutputStream(Files.newOutputStream(destination))) {
+            Enumeration<? extends ZipEntry> entries = input.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                String entryName = entry.getName();
+                if (entryName.endsWith("-refmap.json")
+                        || entryName.equals("voxy.accesswidener")
+                        || (entry.isDirectory() && entryName.startsWith("META-INF/jars/"))) {
+                    continue;
+                }
+                if (entryName.equals("pack.mcmeta")) {
+                    hasPackMcmeta = true;
+                }
+                if (!entry.isDirectory() && entryName.endsWith(".class")) {
+                    byte[] raw;
+                    try (InputStream stream = input.getInputStream(entry)) {
+                        raw = stream.readAllBytes();
+                    }
+                    byte[] transformed = request.pipeline().transform(raw);
+                    String outputClassName = new ClassReader(transformed).getClassName() + ".class";
+                    if (written.add(outputClassName)) {
+                        output.putNextEntry(new ZipEntry(outputClassName));
+                        output.write(transformed);
+                        output.closeEntry();
+                    }
+                    continue;
+                }
+                String outputName = entryName;
+                if (entryName.startsWith("META-INF/jars/") && entryName.endsWith(".jar")) {
+                    outputName = RELOCATED_JARS + entryName.substring(entryName.lastIndexOf('/') + 1);
+                }
+                if (!written.add(outputName)) continue;
+                output.putNextEntry(new ZipEntry(outputName));
+                if (!entry.isDirectory()) {
+                    try (InputStream stream = input.getInputStream(entry)) {
+                        if (entryName.equals("client.voxy.mixins.json")) {
+                            output.write(filterClientMixinConfig(stream.readAllBytes(), request));
+                        } else if (entryName.equals("common.voxy.mixins.json")) {
+                            output.write(filterCommonMixinConfig(stream.readAllBytes(), request));
+                        } else {
+                            stream.transferTo(output);
+                        }
+                    }
+                }
+                output.closeEntry();
+            }
+            if (!hasPackMcmeta && written.add("pack.mcmeta")) {
+                int packFormat = "1.20.1".equals(request.profile().minecraftVersion()) ? 15 : 34;
+                String packMcmeta = "{\"pack\":{\"pack_format\":" + packFormat + ",\"description\":\"Voxy\"}}";
+                output.putNextEntry(new ZipEntry("pack.mcmeta"));
+                output.write(packMcmeta.getBytes(StandardCharsets.UTF_8));
+                output.closeEntry();
+            }
+        }
+    }
+
+    private static byte[] filterClientMixinConfig(byte[] source, PatchRequest request) {
+        JsonObject config = JsonParser.parseString(new String(source, StandardCharsets.UTF_8)).getAsJsonObject();
+        if (request.profile().requiresJava17Lowering()) {
+            config.addProperty("compatibilityLevel", "JAVA_17");
+        }
+        JsonElement clientElement = config.get("client");
+        if (clientElement == null || !clientElement.isJsonArray()) {
+            return config.toString().getBytes(StandardCharsets.UTF_8);
+        }
+        JsonArray filtered = new JsonArray();
+        for (JsonElement element : clientElement.getAsJsonArray()) {
+            if (!element.isJsonPrimitive()) {
+                filtered.add(element);
+                continue;
+            }
+            String mixin = element.getAsString();
+            if (!shouldExcludeClientMixin(mixin, request)) {
+                filtered.add(element);
+            }
+        }
+        config.add("client", filtered);
+        return config.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static byte[] filterCommonMixinConfig(byte[] source, PatchRequest request) {
+        JsonObject config = JsonParser.parseString(new String(source, StandardCharsets.UTF_8)).getAsJsonObject();
+        if (request.profile().requiresJava17Lowering()) {
+            config.addProperty("compatibilityLevel", "JAVA_17");
+        }
+        JsonElement mixinsElement = config.get("mixins");
+        if (mixinsElement == null || !mixinsElement.isJsonArray()) {
+            return config.toString().getBytes(StandardCharsets.UTF_8);
+        }
+        JsonArray filtered = new JsonArray();
+        for (JsonElement element : mixinsElement.getAsJsonArray()) {
+            if (!element.isJsonPrimitive()) {
+                filtered.add(element);
+                continue;
+            }
+            String mixin = element.getAsString();
+            if (mixin.startsWith("chunky.") && !request.chunkyLoaded()) continue;
+            filtered.add(element);
+        }
+        config.add("mixins", filtered);
+        return config.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static boolean shouldExcludeClientMixin(String mixin, PatchRequest request) {
+        if (ALWAYS_EXCLUDED_CLIENT_MIXINS.contains(mixin)) return true;
+        if ("1.20.1".equals(request.profile().minecraftVersion())
+                && MC_1_20_1_EXCLUDED_CLIENT_MIXINS.contains(mixin)) {
+            return true;
+        }
+        if (mixin.equals("iris.MixinLevelRenderer") && !request.sodiumFogStorageAvailable()) return true;
+        if (mixin.startsWith("nvidium.") && !request.nvidiumLoaded()) return true;
+        if (mixin.startsWith("flashback.") && !request.flashbackLoaded()) return true;
+        return false;
+    }
+
+    private static List<Path> extractFilteredLibraries(PatchRequest request, Path libDir) throws IOException {
+        Files.createDirectories(libDir);
+        List<Path> extracted = new ArrayList<>();
+        try (ZipFile zip = new ZipFile(request.originalVoxyJar().toFile())) {
+            for (String nestedPath : request.descriptor().nestedJars()) {
+                if (!RoxyNativePlatform.isCurrentPlatformJar(nestedPath)) continue;
+                if (isProvidedLibrary(nestedPath, request.c2meOpenClLoaded())) continue;
+                String normalized = nestedPath.replace('\\', '/');
+                String fileName = normalized.substring(normalized.lastIndexOf('/') + 1);
+                ZipEntry entry = zip.getEntry(normalized);
+                if (entry == null) continue;
+                Path target = libDir.resolve(fileName);
+                if (!Files.isRegularFile(target)) {
+                    Path temp = libDir.resolve(fileName + ".tmp");
+                    try (InputStream input = zip.getInputStream(entry)) {
+                        Files.copy(input, temp, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                    moveAtomically(temp, target);
+                }
+                extracted.add(target);
+            }
+        }
+        return extracted;
+    }
+
+    private static boolean isProvidedLibrary(String path, boolean c2meOpenClLoaded) {
+        String normalized = path.replace('\\', '/').toLowerCase(Locale.ROOT);
+        String fileName = normalized.substring(normalized.lastIndexOf('/') + 1);
+        if (fileName.startsWith("lz4-java-") && fileName.endsWith(".jar")) return true;
+        return c2meOpenClLoaded && fileName.startsWith("lwjgl-zstd-") && fileName.endsWith(".jar");
+    }
+
+    private static void moveAtomically(Path source, Path target) throws IOException {
+        try {
+            Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException ignored) {
+            Files.move(source, target, StandardCopyOption.REPLACE_EXISTING);
+        }
+    }
+
+    private static void pruneOldCacheEntries(Path cacheRoot, String keepFileName) {
+        try (Stream<Path> files = Files.list(cacheRoot)) {
+            files.filter(Files::isRegularFile)
+                    .filter(path -> {
+                        String name = path.getFileName().toString();
+                        return name.startsWith("roxy-patched-voxy-") && name.endsWith(".jar") && !name.equals(keepFileName);
+                    })
+                    .forEach(path -> {
+                        try {
+                            Files.deleteIfExists(path);
+                        } catch (IOException ignored) {
+                        }
+                    });
+        } catch (IOException ignored) {
+        }
+    }
+
+    public record PatchRequest(
+            Path originalVoxyJar,
+            RoxyVoxyLocator.VoxyModDescriptor descriptor,
+            Path cacheDir,
+            String roxyVersion,
+            RoxyTargetProfile profile,
+            RoxyBytecodePipeline pipeline,
+            String configFingerprint,
+            boolean sodiumFogStorageAvailable,
+            boolean nvidiumLoaded,
+            boolean flashbackLoaded,
+            boolean chunkyLoaded,
+            boolean c2meOpenClLoaded
+    ) {
+    }
+
+    public record PatchedVoxyBundle(
+            Path patchedJar,
+            List<Path> libraryJars,
+            RoxyVoxyLocator.VoxyModDescriptor descriptor,
+            List<String> clientMixinConfigs,
+            List<String> commonMixinConfigs,
+            boolean cacheHit
+    ) {
+    }
+}
