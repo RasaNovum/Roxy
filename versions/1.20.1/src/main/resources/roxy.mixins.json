@@ -10,6 +10,7 @@
   "client": [
     "RoxyPackRepositoryMixin",
     "RoxySodiumOptionsGuiMixin",
+    "RoxyReesesSodiumOptionsMixin",
     "RoxyFogRendererMixin",
     "RoxyGameRendererMixin",
     "RoxyShaderResourceMixin",
@@ -25,7 +26,12 @@
     "RoxyFogDawnMixin",
     "RoxyFogHorizonMixin",
     "RoxyBetterFogVoxyBridgeMixin",
-    "RoxyGPUBoosterConfigMixin"
+    "RoxyGPUBoosterConfigMixin",
+    "RoxyChunksmithVoxyRadiusMixin",
+    "RoxyChunksmithVoxyTargetMixin",
+    "RoxyVoxyWorldgenSectionMixin",
+    "RoxyLodColorwheelProgramMixin",
+    "RoxyLodColorwheelSourcesMixin"
   ],
   "injectors": {
     "defaultRequire": 1

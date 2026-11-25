@@ -62,7 +62,7 @@ public final class RoxyFabricBootstrap {
             Path cacheDir = gameDir.resolve(".fabric").resolve("roxy-cache");
 
             boolean fogStorage = isResourcePresent(SODIUM_FOG_STORAGE);
-            boolean nvidium = loader.isModLoaded("nvidium");
+            boolean nvidium = loader.isModLoaded("nvidium") || loader.isModLoaded("acedium");
             boolean flashback = loader.isModLoaded("flashback");
             boolean chunky = loader.isModLoaded("chunky");
             boolean c2meOpenCl = isC2meOpenClLoaded(loader);
@@ -74,7 +74,7 @@ public final class RoxyFabricBootstrap {
                     roxyVersion,
                     profile,
                     pipeline,
-                    "phase2-1211-4",
+                    "phase4-1211-1",
                     fogStorage,
                     nvidium,
                     flashback,
@@ -123,7 +123,7 @@ public final class RoxyFabricBootstrap {
 
     public static RoxyBytecodePipeline buildPipeline(RoxyTargetProfile profile, RoxyMappings mappings) {
         RoxyBytecodePipeline.Builder builder = RoxyBytecodePipeline.builder(profile, mappings);
-        RoxyVoxy1211Patches.register(builder);
+        RoxyVoxyPatches.register(builder);
         return builder.build();
     }
 

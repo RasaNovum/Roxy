@@ -21,6 +21,6 @@ public abstract class RoxySodiumOptionsGuiMixin {
 
     @Inject(method = "<init>", at = @At("RETURN"), remap = false, require = 0)
     private void roxy$appendOptionsPage(Screen prevScreen, CallbackInfo ci) {
-        this.pages.add(RoxySodium05Options.createPage());
+        RoxySodium05Options.appendPageIfAbsent(this.pages);
     }
 }

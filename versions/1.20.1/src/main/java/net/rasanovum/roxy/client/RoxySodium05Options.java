@@ -86,6 +86,17 @@ public final class RoxySodium05Options {
         return parent;
     }
 
+    public static void appendPageIfAbsent(List<OptionPage> pages) {
+        if (pages == null) return;
+        String target = Component.translatable("roxy.options.page").getString();
+        for (OptionPage existing : pages) {
+            if (existing != null && existing.getName() != null && target.equals(existing.getName().getString())) {
+                return;
+            }
+        }
+        pages.add(createPage());
+    }
+
     public static OptionPage createPage() {
         List<OptionGroup> groups = new ArrayList<>();
         VoxyStorage voxyStorage = VoxyStorage.create();

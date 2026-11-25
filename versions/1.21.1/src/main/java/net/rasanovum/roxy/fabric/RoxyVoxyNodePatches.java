@@ -23,14 +23,14 @@ import org.objectweb.asm.tree.TryCatchBlockNode;
 import org.objectweb.asm.tree.TypeInsnNode;
 import org.objectweb.asm.tree.VarInsnNode;
 
-final class RoxyVoxy1201NodePatches {
-    private static final String AT = RoxyVoxy1201Patches.AT;
-    private static final String INJECT = RoxyVoxy1201Patches.INJECT;
-    private static final String MINECRAFT = RoxyVoxy1201Patches.MINECRAFT;
-    private static final String MINECRAFT_LEVEL_RENDERER = RoxyVoxy1201Patches.MINECRAFT_LEVEL_RENDERER;
-    private static final String VOXY_COMMANDS = RoxyVoxy1201Patches.VOXY_COMMANDS;
-    private static final String VOXY_VIEWPORT = RoxyVoxy1201Patches.VOXY_VIEWPORT;
-    private static final String SODIUM_FOG_PARAMETERS = RoxyVoxy1201Patches.SODIUM_FOG_PARAMETERS;
+final class RoxyVoxyNodePatches {
+    private static final String AT = RoxyVoxyPatches.AT;
+    private static final String INJECT = RoxyVoxyPatches.INJECT;
+    private static final String MINECRAFT = RoxyVoxyPatches.MINECRAFT;
+    private static final String MINECRAFT_LEVEL_RENDERER = RoxyVoxyPatches.MINECRAFT_LEVEL_RENDERER;
+    private static final String VOXY_COMMANDS = RoxyVoxyPatches.VOXY_COMMANDS;
+    private static final String VOXY_VIEWPORT = RoxyVoxyPatches.VOXY_VIEWPORT;
+    private static final String SODIUM_FOG_PARAMETERS = RoxyVoxyPatches.SODIUM_FOG_PARAMETERS;
 
     private static final String VOXY_RENDER_DATA_FACTORY =
             "me/cortex/voxy/client/core/rendering/building/RenderDataFactory";
@@ -67,7 +67,7 @@ final class RoxyVoxy1201NodePatches {
     private static final String VOXY_SECTION_WATCHER = "me/cortex/voxy/client/core/rendering/ISectionWatcher";
     private static final String VOXY_HIERARCHICAL_BIT_SET = "me/cortex/voxy/common/util/HierarchicalBitSet";
     private static final String FASTUTIL_LONG_INT_MAP = "it/unimi/dsi/fastutil/longs/Long2IntOpenHashMap";
-    private static final String VOXY_WORLD_IMPORTER = RoxyVoxy1201Patches.VOXY_WORLD_IMPORTER;
+    private static final String VOXY_WORLD_IMPORTER = "me/cortex/voxy/commonImpl/importers/WorldImporter";
     private static final String VOXY_DEFAULT_BIOME_PROVIDER = VOXY_WORLD_IMPORTER + "$1";
     private static final String VOXY_PALETTED_CONTAINER_FACTORY = "net/minecraft/class_11897";
     private static final String VOXY_PALETTED_CONTAINER_FACTORY_COMPAT =
@@ -81,7 +81,7 @@ final class RoxyVoxy1201NodePatches {
                     + "Lnet/minecraft/resources/ResourceKey;"
                     + "Lnet/minecraft/core/Holder;IILnet/minecraft/client/renderer/LevelRenderer;ZJIL"
                     + "org/spongepowered/asm/mixin/injection/callback/CallbackInfo;)V";
-    private static final String VOXY_CLIENT_LEVEL_CALLBACK_1_20_1 =
+    private static final String VOXY_CLIENT_LEVEL_CALLBACK_1_21_1 =
             "(Lnet/minecraft/client/multiplayer/ClientPacketListener;"
                     + "Lnet/minecraft/client/multiplayer/ClientLevel$ClientLevelData;"
                     + "Lnet/minecraft/resources/ResourceKey;"
@@ -104,36 +104,36 @@ final class RoxyVoxy1201NodePatches {
             "net/caffeinemc/mods/sodium/client/render/chunk/terrain/TerrainRenderPass";
     private static final String SODIUM_CAMERA_TRANSFORM =
             "net/caffeinemc/mods/sodium/client/render/viewport/CameraTransform";
-    private static final String VOXY_SETUP_VIEWPORT_1_20_1 =
+    private static final String VOXY_SETUP_VIEWPORT_1_21_1 =
             "(L" + SODIUM_CHUNK_RENDER_MATRICES + ";DDD)L" + VOXY_VIEWPORT + ";";
 
-    private RoxyVoxy1201NodePatches() {
+    private RoxyVoxyNodePatches() {
     }
 
     static void register(RoxyBytecodePipeline.Builder builder) {
-        builder.addClassPatch(VOXY_NODE_STORE, RoxyVoxy1201NodePatches::patchVoxyNodeStore);
-        builder.addClassPatch(VOXY_ALLOCATION_LIST, RoxyVoxy1201NodePatches::patchVoxyAllocationList);
-        builder.addClassPatch(VOXY_ASYNC_NODE_MANAGER, RoxyVoxy1201NodePatches::patchVoxyAsyncNodeManager);
-        builder.addClassPatch(VOXY_HIERARCHICAL_OCCLUSION_TRAVERSER, RoxyVoxy1201NodePatches::patchVoxyTraversalRequestSubmission);
-        builder.addClassPatch(VOXY_NODE_MANAGER, RoxyVoxy1201NodePatches::patchVoxyNodeManagerRequests);
-        builder.addClassPatch(VOXY_CLIENT_LEVEL_MIXIN, RoxyVoxy1201NodePatches::patchVoxyClientLevelCallback);
-        builder.addClassPatch(VOXY_RENDER_GENERATION_SERVICE, RoxyVoxy1201NodePatches::patchVoxyRenderGenerationService);
-        builder.addClassPatch(VOXY_RENDER_SYSTEM_MIXIN, RoxyVoxy1201NodePatches::patchVoxyRenderSystemCallback);
-        builder.addClassPatch(VOXY_RENDER_SYSTEM, RoxyVoxy1201NodePatches::patchVoxyRenderSystemShutdown);
-        builder.addClassPatch(VOXY_RENDER_SYSTEM, RoxyVoxy1201NodePatches::patchVoxyRenderSystemWorkDrain);
-        builder.addClassPatch(VOXY_CHUNK_BOUND_RENDERER, RoxyVoxy1201NodePatches::patchVoxyChunkBoundReset);
-        builder.addClassPatch(VOXY_CHUNK_BOUND_RENDERER, RoxyVoxy1201NodePatches::patchVoxyVisibleChunkBounds);
-        builder.addClassPatch("me/cortex/voxy/client/core/AbstractRenderPipeline", RoxyVoxy1201NodePatches::patchVoxyDepthClearState);
-        builder.addClassPatch(VOXY_LEVEL_RENDERER_MIXIN, RoxyVoxy1201NodePatches::patchVoxyLevelRendererLifecycle);
-        builder.addClassPatch(VOXY_COMMANDS, RoxyVoxy1201NodePatches::patchVoxyCommandsReload);
-        builder.addClassPatch(VOXY_RENDER_SYSTEM, RoxyVoxy1201NodePatches::patchVoxyRenderSystemViewport);
-        builder.addClassPatch(VOXY_DEFAULT_CHUNK_RENDERER, RoxyVoxy1201NodePatches::patchVoxyDefaultChunkRenderer);
-        builder.addClassPatch(VOXY_NVIDIUM_RENDER_PIPELINE, RoxyVoxy1201NodePatches::patchVoxyNvidiumRenderPipeline);
-        builder.addClassPatch(VOXY_MODEL_BAKERY, RoxyVoxy1201NodePatches::patchVoxyModelBakeryConstructorCleanup);
-        builder.addClassPatch(VOXY_RENDER_SYSTEM, RoxyVoxy1201NodePatches::patchVoxyRenderSystemConstructorCleanup);
-        builder.addClassPatch(VOXY_WORLD_IMPORTER, RoxyVoxy1201NodePatches::patchVoxyPalettedContainerFactory);
-        builder.addClassPatch(VOXY_WORLD_IMPORTER, RoxyVoxy1201NodePatches::patchVoxyWorldImporterDefaultBiomeProvider);
-        builder.addClassPatch("me/cortex/voxy/common/world/other/Mapper$StateEntry", RoxyVoxy1201NodePatches::patchVoxyStoredStateDataFix);
+        builder.addClassPatch(VOXY_NODE_STORE, RoxyVoxyNodePatches::patchVoxyNodeStore);
+        builder.addClassPatch(VOXY_ALLOCATION_LIST, RoxyVoxyNodePatches::patchVoxyAllocationList);
+        builder.addClassPatch(VOXY_ASYNC_NODE_MANAGER, RoxyVoxyNodePatches::patchVoxyAsyncNodeManager);
+        builder.addClassPatch(VOXY_HIERARCHICAL_OCCLUSION_TRAVERSER, RoxyVoxyNodePatches::patchVoxyTraversalRequestSubmission);
+        builder.addClassPatch(VOXY_NODE_MANAGER, RoxyVoxyNodePatches::patchVoxyNodeManagerRequests);
+        builder.addClassPatch(VOXY_CLIENT_LEVEL_MIXIN, RoxyVoxyNodePatches::patchVoxyClientLevelCallback);
+        builder.addClassPatch(VOXY_RENDER_GENERATION_SERVICE, RoxyVoxyNodePatches::patchVoxyRenderGenerationService);
+        builder.addClassPatch(VOXY_RENDER_SYSTEM_MIXIN, RoxyVoxyNodePatches::patchVoxyRenderSystemCallback);
+        builder.addClassPatch(VOXY_RENDER_SYSTEM, RoxyVoxyNodePatches::patchVoxyRenderSystemShutdown);
+        builder.addClassPatch(VOXY_RENDER_SYSTEM, RoxyVoxyNodePatches::patchVoxyRenderSystemWorkDrain);
+        builder.addClassPatch(VOXY_CHUNK_BOUND_RENDERER, RoxyVoxyNodePatches::patchVoxyChunkBoundReset);
+        builder.addClassPatch(VOXY_CHUNK_BOUND_RENDERER, RoxyVoxyNodePatches::patchVoxyVisibleChunkBounds);
+        builder.addClassPatch("me/cortex/voxy/client/core/AbstractRenderPipeline", RoxyVoxyNodePatches::patchVoxyDepthClearState);
+        builder.addClassPatch(VOXY_LEVEL_RENDERER_MIXIN, RoxyVoxyNodePatches::patchVoxyLevelRendererLifecycle);
+        builder.addClassPatch(VOXY_COMMANDS, RoxyVoxyNodePatches::patchVoxyCommandsReload);
+        builder.addClassPatch(VOXY_RENDER_SYSTEM, RoxyVoxyNodePatches::patchVoxyRenderSystemViewport);
+        builder.addClassPatch(VOXY_DEFAULT_CHUNK_RENDERER, RoxyVoxyNodePatches::patchVoxyDefaultChunkRenderer);
+        builder.addClassPatch(VOXY_NVIDIUM_RENDER_PIPELINE, RoxyVoxyNodePatches::patchVoxyNvidiumRenderPipeline);
+        builder.addClassPatch(VOXY_MODEL_BAKERY, RoxyVoxyNodePatches::patchVoxyModelBakeryConstructorCleanup);
+        builder.addClassPatch(VOXY_RENDER_SYSTEM, RoxyVoxyNodePatches::patchVoxyRenderSystemConstructorCleanup);
+        builder.addClassPatch(VOXY_WORLD_IMPORTER, RoxyVoxyNodePatches::patchVoxyPalettedContainerFactory);
+        builder.addClassPatch(VOXY_WORLD_IMPORTER, RoxyVoxyNodePatches::patchVoxyWorldImporterDefaultBiomeProvider);
+        builder.addClassPatch("me/cortex/voxy/common/world/other/Mapper$StateEntry", RoxyVoxyNodePatches::patchVoxyStoredStateDataFix);
     }
 
     private static byte[] patchVoxyRenderSystemShutdown(byte[] input) {
@@ -289,7 +289,7 @@ final class RoxyVoxy1201NodePatches {
                             && invocation.getOpcode() == Opcodes.INVOKEVIRTUAL
                             && invocation.owner.equals("me/cortex/voxy/common/world/WorldEngine")
                             && invocation.name.equals("releaseRef") && invocation.desc.equals("()V")) {
-                        AbstractInsnNode load = RoxyVoxy1201Patches.previousRealInstruction(invocation);
+                        AbstractInsnNode load = RoxyVoxyPatches.previousRealInstruction(invocation);
                         if (!(load instanceof VarInsnNode variable)
                                 || variable.getOpcode() != Opcodes.ALOAD || variable.var != 1) {
                             throw new IllegalStateException("Unsupported Voxy world reference release shape");
@@ -745,7 +745,7 @@ final class RoxyVoxy1201NodePatches {
         reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
             @Override
             public void visitEnd() {
-                MethodVisitor method = visitMethod(Opcodes.ACC_PUBLIC, "setupViewport", VOXY_SETUP_VIEWPORT_1_20_1, null, null);
+                MethodVisitor method = visitMethod(Opcodes.ACC_PUBLIC, "setupViewport", VOXY_SETUP_VIEWPORT_1_21_1, null, null);
                 addCompatibleSetupViewport(method);
                 super.visitEnd();
             }
@@ -867,7 +867,7 @@ final class RoxyVoxy1201NodePatches {
         String renderPass = "L" + SODIUM_TERRAIN_RENDER_PASS + ";";
         String camera = "L" + SODIUM_CAMERA_TRANSFORM + ";";
         String callbackInfo = "Lorg/spongepowered/asm/mixin/injection/callback/CallbackInfo;";
-        String handlerDescriptor = "(" + matrices + commandList + renderLists + renderPass + camera + callbackInfo + ")V";
+        String handlerDescriptor = "(" + matrices + commandList + renderLists + renderPass + camera + "Z" + callbackInfo + ")V";
         String doRenderDescriptor = "(" + matrices + renderPass + camera + ")V";
 
         ClassWriter writer = RoxyBytecodePipeline.newClassWriter(reader, ClassWriter.COMPUTE_FRAMES);
@@ -912,7 +912,7 @@ final class RoxyVoxy1201NodePatches {
                 method.visitVarInsn(Opcodes.ALOAD, 0);
                 method.visitVarInsn(Opcodes.ALOAD, 4);
                 method.visitMethodInsn(Opcodes.INVOKESPECIAL, "net/caffeinemc/mods/sodium/client/render/chunk/ShaderChunkRenderer", "end", "(" + renderPass + ")V", false);
-                method.visitVarInsn(Opcodes.ALOAD, 6);
+                method.visitVarInsn(Opcodes.ALOAD, 7);
                 method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "org/spongepowered/asm/mixin/injection/callback/CallbackInfo", "cancel", "()V", false);
                 method.visitLabel(done);
                 method.visitInsn(Opcodes.RETURN);
@@ -969,7 +969,7 @@ final class RoxyVoxy1201NodePatches {
                 method.visitFieldInsn(Opcodes.GETFIELD, SODIUM_CAMERA_TRANSFORM, "y", "D");
                 method.visitVarInsn(Opcodes.ALOAD, 3);
                 method.visitFieldInsn(Opcodes.GETFIELD, SODIUM_CAMERA_TRANSFORM, "z", "D");
-                method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, VOXY_RENDER_SYSTEM, "setupViewport", VOXY_SETUP_VIEWPORT_1_20_1, false);
+                method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, VOXY_RENDER_SYSTEM, "setupViewport", VOXY_SETUP_VIEWPORT_1_21_1, false);
                 method.visitVarInsn(Opcodes.ASTORE, 5);
                 method.visitLabel(render);
                 method.visitVarInsn(Opcodes.ALOAD, 5);
@@ -1105,7 +1105,7 @@ final class RoxyVoxy1201NodePatches {
                 method.visitVarInsn(Opcodes.DLOAD, 3);
                 method.visitVarInsn(Opcodes.DLOAD, 5);
                 method.visitVarInsn(Opcodes.DLOAD, 7);
-                method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, VOXY_RENDER_SYSTEM, "setupViewport", VOXY_SETUP_VIEWPORT_1_20_1, false);
+                method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, VOXY_RENDER_SYSTEM, "setupViewport", VOXY_SETUP_VIEWPORT_1_21_1, false);
                 method.visitVarInsn(Opcodes.ASTORE, 11);
                 method.visitVarInsn(Opcodes.ALOAD, 11);
                 method.visitJumpInsn(Opcodes.IFNULL, done);
@@ -2074,7 +2074,7 @@ final class RoxyVoxy1201NodePatches {
                 MethodVisitor method = visitor.visitMethod(
                         access,
                         VOXY_CLIENT_LEVEL_CALLBACK,
-                        VOXY_CLIENT_LEVEL_CALLBACK_1_20_1,
+                        VOXY_CLIENT_LEVEL_CALLBACK_1_21_1,
                         null,
                         null
                 );

@@ -25,7 +25,7 @@ import org.objectweb.asm.tree.VarInsnNode;
 import java.util.HashSet;
 import java.util.Set;
 
-public final class RoxyVoxy1211Patches {
+public final class RoxyVoxyPatches {
     static final String AT = "Lorg/spongepowered/asm/mixin/injection/At;";
     static final String INJECT = "Lorg/spongepowered/asm/mixin/injection/Inject;";
 
@@ -91,46 +91,46 @@ public final class RoxyVoxy1211Patches {
     static final String ITEM_BLOCK_RENDER_TYPES = "net/minecraft/client/renderer/ItemBlockRenderTypes";
     static final String RENDER_TYPE_COMPAT = "net/rasanovum/roxy/bridge/RoxyRenderTypeBridge";
 
-    private RoxyVoxy1211Patches() {
+    private RoxyVoxyPatches() {
     }
 
     public static void register(RoxyBytecodePipeline.Builder builder) {
         builder.aliasClass(SODIUM_FOG_PARAMETERS_NEW, SODIUM_FOG_PARAMETERS);
         builder.aliasClass(CHUNK_SECTION_LAYER_NEW, RENDER_TYPE);
 
-        builder.addGlobalMojmapPatch(RoxyVoxy1211Patches::patchClasspathDirectoryScan);
-        builder.addGlobalMojmapPatch(RoxyVoxy1211Patches::patchMinecraftVersionBridges);
-        builder.addGlobalMojmapPatch(RoxyVoxy1211Patches::patchVoxyJomlMemoryAccess);
+        builder.addGlobalMojmapPatch(RoxyVoxyPatches::patchClasspathDirectoryScan);
+        builder.addGlobalMojmapPatch(RoxyVoxyPatches::patchMinecraftVersionBridges);
+        builder.addGlobalMojmapPatch(RoxyVoxyPatches::patchVoxyJomlMemoryAccess);
 
-        builder.addClassPatch("me/cortex/voxy/common/world/other/Mapper", RoxyVoxy1211Patches::patchVoxyMissingStates);
-        builder.addClassPatch(VOXY_MODEL_FACTORY, RoxyVoxy1211Patches::patchVoxyTextureTintUpload);
-        builder.addClassPatch("me/cortex/voxy/client/core/NormalRenderPipeline", RoxyVoxy1211Patches::patchVoxyNormalFog);
-        builder.addClassPatch(VOXY_MDIC_SECTION_RENDERER, RoxyVoxy1211Patches::patchVoxyTerrainFogUpload);
-        builder.addClassPatch("me/cortex/voxy/client/core/SSAO", RoxyVoxy1211Patches::patchVoxySsaoFogUpload);
-        builder.addClassPatch("me/cortex/voxy/client/core/NormalRenderPipeline", RoxyVoxy1211Patches::patchVoxyNormalFogSetup);
-        builder.addClassPatch(VOXY_TEXTURE_BAKERY, RoxyVoxy1211Patches::patchVoxyTextureSetup);
-        builder.addClassPatch(VOXY_TEXTURE_BAKERY, RoxyVoxy1211Patches::patchVoxyBakedModel);
-        builder.addClassPatch(VOXY_MODEL_FACTORY, RoxyVoxy1211Patches::patchVoxyModelTinting);
-        builder.addClassPatch("me/cortex/voxy/client/core/model/bakery/SoftwareRasterizer", RoxyVoxy1211Patches::patchVoxyModelTinting);
-        builder.addClassPatch(VOXY_MODEL_FACTORY, RoxyVoxy1211Patches::patchVoxyModelFactory);
-        builder.addClassPatch(VOXY_MODEL_FACTORY, RoxyVoxy1211Patches::patchVoxyIceModelFlags);
-        builder.addClassPatch(VOXY_MODEL_FACTORY, RoxyVoxy1211Patches::patchVoxyFluidClassification);
-        builder.addClassPatch(VOXY_TEXTURE_BAKERY, RoxyVoxy1211Patches::patchVoxyFluidClassification);
-        builder.addClassPatch(VOXY_TEXTURE_BAKERY, RoxyVoxy1211Patches::patchVoxyMetaFromLayer);
-        builder.addClassPatch(VOXY_VERTEX_CONSUMER, RoxyVoxy1211Patches::patchVoxyVertexConsumer);
-        builder.addClassPatch(VOXY_LIGHT_MAP_HELPER, RoxyVoxy1211Patches::patchVoxyLightMapHelper);
-        builder.addClassPatch(VOXY_IRIS_PIPELINE_MIXIN, RoxyVoxy1211Patches::patchVoxyIrisPipeline);
-        builder.addClassPatch(VOXY_IRIS_RENDER_PIPELINE, RoxyVoxy1211Patches::patchVoxyIrisDepthOutput);
-        builder.addClassPatch(VOXY_IRIS_SAMPLERS, RoxyVoxy1211Patches::patchVoxyIrisSamplers);
-        builder.addClassPatch(VOXY_IRIS_SAMPLER_HOLDER, RoxyVoxy1211Patches::patchVoxyIrisSamplerHolder);
-        builder.addClassPatch(VOXY_IRIS_SHADER_PATCH, RoxyVoxy1211Patches::patchVoxyGsonCompatibility);
-        builder.addClassPatch(VOXY_CLIENT_INSTANCE, RoxyVoxy1211Patches::patchVoxyIntegratedServerWorldPath);
-        builder.addClassPatch(VOXY_COMMANDS, RoxyVoxy1211Patches::patchVoxyIntegratedServerWorldPath);
-        builder.addClassPatch(VOXY_CONFIG, RoxyVoxy1211Patches::patchVoxyConfigDefaults);
-        builder.addClassPatch(VOXY_CONFIG_MENU, RoxyVoxy1211Patches::patchVoxyConfigMenu);
-        builder.addClassPatch("me/cortex/voxy/client/DebugEntries", RoxyVoxy1211Patches::patchVoxyDebugEntries);
+        builder.addClassPatch("me/cortex/voxy/common/world/other/Mapper", RoxyVoxyPatches::patchVoxyMissingStates);
+        builder.addClassPatch(VOXY_MODEL_FACTORY, RoxyVoxyPatches::patchVoxyTextureTintUpload);
+        builder.addClassPatch("me/cortex/voxy/client/core/NormalRenderPipeline", RoxyVoxyPatches::patchVoxyNormalFog);
+        builder.addClassPatch(VOXY_MDIC_SECTION_RENDERER, RoxyVoxyPatches::patchVoxyTerrainFogUpload);
+        builder.addClassPatch("me/cortex/voxy/client/core/SSAO", RoxyVoxyPatches::patchVoxySsaoFogUpload);
+        builder.addClassPatch("me/cortex/voxy/client/core/NormalRenderPipeline", RoxyVoxyPatches::patchVoxyNormalFogSetup);
+        builder.addClassPatch(VOXY_TEXTURE_BAKERY, RoxyVoxyPatches::patchVoxyTextureSetup);
+        builder.addClassPatch(VOXY_TEXTURE_BAKERY, RoxyVoxyPatches::patchVoxyBakedModel);
+        builder.addClassPatch(VOXY_MODEL_FACTORY, RoxyVoxyPatches::patchVoxyModelTinting);
+        builder.addClassPatch("me/cortex/voxy/client/core/model/bakery/SoftwareRasterizer", RoxyVoxyPatches::patchVoxyModelTinting);
+        builder.addClassPatch(VOXY_MODEL_FACTORY, RoxyVoxyPatches::patchVoxyModelFactory);
+        builder.addClassPatch(VOXY_MODEL_FACTORY, RoxyVoxyPatches::patchVoxyIceModelFlags);
+        builder.addClassPatch(VOXY_MODEL_FACTORY, RoxyVoxyPatches::patchVoxyFluidClassification);
+        builder.addClassPatch(VOXY_TEXTURE_BAKERY, RoxyVoxyPatches::patchVoxyFluidClassification);
+        builder.addClassPatch(VOXY_TEXTURE_BAKERY, RoxyVoxyPatches::patchVoxyMetaFromLayer);
+        builder.addClassPatch(VOXY_VERTEX_CONSUMER, RoxyVoxyPatches::patchVoxyVertexConsumer);
+        builder.addClassPatch(VOXY_LIGHT_MAP_HELPER, RoxyVoxyPatches::patchVoxyLightMapHelper);
+        builder.addClassPatch(VOXY_IRIS_PIPELINE_MIXIN, RoxyVoxyPatches::patchVoxyIrisPipeline);
+        builder.addClassPatch(VOXY_IRIS_RENDER_PIPELINE, RoxyVoxyPatches::patchVoxyIrisDepthOutput);
+        builder.addClassPatch(VOXY_IRIS_SAMPLERS, RoxyVoxyPatches::patchVoxyIrisSamplers);
+        builder.addClassPatch(VOXY_IRIS_SAMPLER_HOLDER, RoxyVoxyPatches::patchVoxyIrisSamplerHolder);
+        builder.addClassPatch(VOXY_IRIS_SHADER_PATCH, RoxyVoxyPatches::patchVoxyGsonCompatibility);
+        builder.addClassPatch(VOXY_CLIENT_INSTANCE, RoxyVoxyPatches::patchVoxyIntegratedServerWorldPath);
+        builder.addClassPatch(VOXY_COMMANDS, RoxyVoxyPatches::patchVoxyIntegratedServerWorldPath);
+        builder.addClassPatch(VOXY_CONFIG, RoxyVoxyPatches::patchVoxyConfigDefaults);
+        builder.addClassPatch(VOXY_CONFIG_MENU, RoxyVoxyPatches::patchVoxyConfigMenu);
+        builder.addClassPatch("me/cortex/voxy/client/DebugEntries", RoxyVoxyPatches::patchVoxyDebugEntries);
 
-        RoxyVoxy1211NodePatches.register(builder);
+        RoxyVoxyNodePatches.register(builder);
     }
 
     private static byte[] patchVoxyJomlMemoryAccess(byte[] input) {
@@ -1437,6 +1437,12 @@ public final class RoxyVoxy1211Patches {
                 method.visitVarInsn(Opcodes.ALOAD, 1);
                 method.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "net/minecraft/client/renderer/block/BlockRenderDispatcher",
                         "getBlockModel", "(L" + BLOCK_STATE + ";)L" + BAKED_MODEL + ";", false);
+                method.visitVarInsn(Opcodes.ALOAD, 1);
+                method.visitInsn(Opcodes.SWAP);
+                method.visitMethodInsn(Opcodes.INVOKESTATIC,
+                        "net/rasanovum/roxy/compat/RoxyCreateStaticModelCompat", "wrap",
+                        "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", false);
+                method.visitTypeInsn(Opcodes.CHECKCAST, BAKED_MODEL);
                 method.visitVarInsn(Opcodes.ASTORE, 3);
 
                 method.visitVarInsn(Opcodes.ALOAD, 1);

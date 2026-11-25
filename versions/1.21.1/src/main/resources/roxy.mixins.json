@@ -24,7 +24,12 @@
     "RoxyFogDawnMixin",
     "RoxyFogHorizonMixin",
     "RoxyBetterFogVoxyBridgeMixin",
-    "RoxyGPUBoosterConfigMixin"
+    "RoxyGPUBoosterConfigMixin",
+    "RoxyChunksmithVoxyRadiusMixin",
+    "RoxyChunksmithVoxyTargetMixin",
+    "RoxyVoxyWorldgenSectionMixin",
+    "RoxyLodColorwheelProgramMixin",
+    "RoxyLodColorwheelSourcesMixin"
   ],
   "injectors": {
     "defaultRequire": 1

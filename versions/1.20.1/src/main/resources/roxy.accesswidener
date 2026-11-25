@@ -13,3 +13,6 @@ accessible	method	net/minecraft/client/renderer/GameRenderer	getFov	(Lnet/minecr
 accessible	method	net/minecraft/client/multiplayer/ClientChunkCache$Storage	getChunk	(I)Lnet/minecraft/world/level/chunk/LevelChunk;
 accessible	method	net/minecraft/client/multiplayer/ClientChunkCache$Storage	getIndex	(II)I
 accessible	field	net/minecraft/world/level/block/StairBlock	baseState	Lnet/minecraft/world/level/block/state/BlockState;
+accessible	class	net/minecraft/client/renderer/texture/SpriteContents$AnimatedTexture
+accessible	field	net/minecraft/client/renderer/texture/SpriteContents	animatedTexture	Lnet/minecraft/client/renderer/texture/SpriteContents$AnimatedTexture;
+accessible	field	net/minecraft/client/renderer/LightTexture	lightTexture	Lnet/minecraft/client/renderer/texture/DynamicTexture;

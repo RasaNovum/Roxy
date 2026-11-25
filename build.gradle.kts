@@ -127,10 +127,10 @@ fun findNamedMinecraftJar(project: Project): File {
 }
 
 fun Project.configureFabricRoxyTarget(mcVersion: String) {
-    evaluationDependsOn(":roxy-core")
+    evaluationDependsOn(":core")
     plugins.withId("java") {
         dependencies {
-            add("implementation", project(":roxy-core"))
+            add("implementation", project(":core"))
             add("testImplementation", "org.junit.jupiter:junit-jupiter:5.11.4")
             add("testRuntimeOnly", "org.junit.platform:junit-platform-launcher:1.11.4")
         }
@@ -139,7 +139,7 @@ fun Project.configureFabricRoxyTarget(mcVersion: String) {
             useJUnitPlatform()
         }
 
-        val coreProject = rootProject.project(":roxy-core")
+        val coreProject = rootProject.project(":core")
         val coreMainOutput = coreProject.extensions.getByType<SourceSetContainer>().getByName("main").output
         val generatedDir = layout.buildDirectory.dir("roxy-generated-resources")
 
@@ -334,4 +334,16 @@ project(":1.20.1") {
             }
         }
     }
+}
+
+tasks.named("assemble") {
+    dependsOn(":core:jar", ":1.21.1:remapJar", ":1.20.1:remapJar")
+}
+
+tasks.named("check") {
+    dependsOn(":core:check", ":1.21.1:check", ":1.20.1:check")
+}
+
+tasks.named("build") {
+    dependsOn(":core:build", ":1.21.1:build", ":1.20.1:build")
 }

@@ -33,6 +33,9 @@ public final class RoxyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.endsWith(".RoxySodiumOptionsGuiMixin")) {
             return loader.isModLoaded("sodium") && !loader.isModLoaded("embeddium");
         }
+        if (mixinClassName.endsWith(".RoxyReesesSodiumOptionsMixin")) {
+            return loader.isModLoaded("reeses-sodium-options") && !loader.isModLoaded("embeddium");
+        }
         if (mixinClassName.endsWith(".RoxyIrisReloadMixin")
                 || mixinClassName.endsWith(".RoxyIrisRenderTargetMixin")
                 || mixinClassName.endsWith(".RoxyIrisLevelRendererMixin")
@@ -51,6 +54,17 @@ public final class RoxyMixinPlugin implements IMixinConfigPlugin {
         }
         if (mixinClassName.endsWith(".RoxyGPUBoosterConfigMixin")) {
             return loader.isModLoaded("gpu_booster");
+        }
+        if (mixinClassName.endsWith(".RoxyChunksmithVoxyRadiusMixin")
+                || mixinClassName.endsWith(".RoxyChunksmithVoxyTargetMixin")) {
+            return loader.isModLoaded("chunksmith");
+        }
+        if (mixinClassName.endsWith(".RoxyVoxyWorldgenSectionMixin")) {
+            return loader.isModLoaded("voxyworldgenv2") || loader.isModLoaded("voxygen");
+        }
+        if (mixinClassName.endsWith(".RoxyLodColorwheelProgramMixin")
+                || mixinClassName.endsWith(".RoxyLodColorwheelSourcesMixin")) {
+            return loader.isModLoaded("colorwheel") && loader.isModLoaded("iris");
         }
         return true;
     }
