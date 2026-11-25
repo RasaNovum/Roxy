@@ -22,9 +22,31 @@ public final class RoxyMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
-        if (mixinClassName.endsWith(".RoxyPackRepositoryMixin")) {
-            return FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT
-                    && RoxyBootstrapState.isVoxyLoaded();
+        if (mixinClassName.endsWith(".RoxySystemReportMixin")) {
+            return true;
+        }
+        FabricLoader loader = FabricLoader.getInstance();
+        if (loader.getEnvironmentType() != EnvType.CLIENT || !RoxyBootstrapState.isVoxyLoaded()) {
+            return false;
+        }
+        if (mixinClassName.endsWith(".RoxyIrisReloadMixin")
+                || mixinClassName.endsWith(".RoxyIrisRenderTargetMixin")
+                || mixinClassName.endsWith(".RoxyIrisLevelRendererMixin")
+                || mixinClassName.endsWith(".RoxyLodEntityFrameMixin")
+                || mixinClassName.endsWith(".RoxyLodIrisShaderMixin")
+                || mixinClassName.endsWith(".RoxyLodIrisExtendedShaderMixin")) {
+            return loader.isModLoaded("iris");
+        }
+        if (mixinClassName.endsWith(".RoxyFogWeatherMixin")
+                || mixinClassName.endsWith(".RoxyFogDawnMixin")
+                || mixinClassName.endsWith(".RoxyFogHorizonMixin")) {
+            return loader.isModLoaded("fog");
+        }
+        if (mixinClassName.endsWith(".RoxyBetterFogVoxyBridgeMixin")) {
+            return loader.isModLoaded("betterfog");
+        }
+        if (mixinClassName.endsWith(".RoxyGPUBoosterConfigMixin")) {
+            return loader.isModLoaded("gpu_booster");
         }
         return true;
     }

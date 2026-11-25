@@ -263,6 +263,45 @@ public final class RoxyMappings {
         return mapped == null ? uniqueGlobalName(globalMethodNames, name) : mapped;
     }
 
+    public String mapMethodNameByParams(String owner, String name, String parameterDescriptorPrefix) {
+        if (owner == null || name == null || parameterDescriptorPrefix == null) {
+            return mapMethodNameWithoutDescriptor(owner, name);
+        }
+        String direct = lookupMethodByParamPrefix(owner, name, parameterDescriptorPrefix);
+        if (direct != null) return direct;
+        List<String> directParents = hierarchy.get(owner);
+        if (directParents != null && !directParents.isEmpty()) {
+            Set<String> visited = new HashSet<>();
+            Deque<String> queue = new ArrayDeque<>(directParents);
+            visited.add(owner);
+            while (!queue.isEmpty()) {
+                String current = queue.poll();
+                if (!visited.add(current)) continue;
+                String inherited = lookupMethodByParamPrefix(current, name, parameterDescriptorPrefix);
+                if (inherited != null) return inherited;
+                List<String> parents = hierarchy.get(current);
+                if (parents != null) {
+                    for (String parent : parents) {
+                        if (!visited.contains(parent)) queue.add(parent);
+                    }
+                }
+            }
+        }
+        return mapMethodNameWithoutDescriptor(owner, name);
+    }
+
+    private String lookupMethodByParamPrefix(String owner, String name, String paramPrefix) {
+        String match = null;
+        for (Map.Entry<MemberKey, String> entry : methods.entrySet()) {
+            MemberKey key = entry.getKey();
+            if (key.owner().equals(owner) && key.name().equals(name) && key.descriptor().startsWith(paramPrefix)) {
+                if (match != null && !match.equals(entry.getValue())) return null;
+                match = entry.getValue();
+            }
+        }
+        return match;
+    }
+
     private String lookupMember(Map<MemberKey, String> members, String owner, String name, String descriptor) {
         if (owner == null) return null;
         String direct = members.get(new MemberKey(owner, name, descriptor));

@@ -30,6 +30,7 @@ prism {
 
     modrinthMaven()
     maven("Fabric", "https://maven.fabricmc.net/")
+    maven("Terraformers", "https://maven.terraformersmc.com/releases/")
 
     version("1.21.1") {
         javaVersion = 21
@@ -39,6 +40,7 @@ prism {
             dependencies {
                 modCompileOnly("maven.modrinth:sodium:mc1.21.1-0.8.12-fabric")
                 modRuntimeOnly("maven.modrinth:sodium:mc1.21.1-0.8.12-fabric")
+                modCompileOnly("com.terraformersmc:modmenu:11.0.3")
             }
             rawLoom {
                 runs {

@@ -6,6 +6,7 @@ import net.fabricmc.loader.impl.launch.FabricLauncherBase;
 import net.rasanovum.roxy.core.RoxyBootstrapState;
 import net.rasanovum.roxy.core.RoxyBytecodePipeline;
 import net.rasanovum.roxy.core.RoxyMappings;
+import net.rasanovum.roxy.core.RoxyPlatform;
 import net.rasanovum.roxy.core.RoxyTargetProfile;
 import net.rasanovum.roxy.core.RoxyVoxyLocator;
 import net.rasanovum.roxy.core.RoxyVoxyPatcher;
@@ -34,6 +35,11 @@ public final class RoxyFabricBootstrap {
         RoxyBootstrapState.markSearching(roxyModsDir);
 
         try {
+            String runtimeNamespace = loader.getMappingResolver().getCurrentRuntimeNamespace();
+            RoxyTargetProfile profile = RoxyTargetProfile.fabric1211(runtimeNamespace);
+            RoxyMappings mappings = RoxyMappings.loadFabric("1.21.1", RoxyFabricBootstrap.class.getClassLoader());
+            RoxyPlatform.configure(loader.getConfigDir(), loader::isModLoaded, mappings, profile.outputsIntermediary());
+
             RoxyVoxyLocator.DiscoveryResult discovery = RoxyVoxyLocator.locate(gameDir);
             if (discovery.status() == RoxyVoxyLocator.DiscoveryStatus.MISSING) {
                 RoxyBootstrapState.markMissing(roxyModsDir);
@@ -47,9 +53,6 @@ public final class RoxyFabricBootstrap {
                 return;
             }
 
-            String runtimeNamespace = loader.getMappingResolver().getCurrentRuntimeNamespace();
-            RoxyTargetProfile profile = RoxyTargetProfile.fabric1211(runtimeNamespace);
-            RoxyMappings mappings = RoxyMappings.loadFabric("1.21.1", RoxyFabricBootstrap.class.getClassLoader());
             RoxyBytecodePipeline pipeline = buildPipeline(profile, mappings);
 
             String roxyVersion = loader.getModContainer("roxy")
@@ -70,7 +73,7 @@ public final class RoxyFabricBootstrap {
                     roxyVersion,
                     profile,
                     pipeline,
-                    "phase1",
+                    "phase2-1211-2",
                     fogStorage,
                     nvidium,
                     flashback,
@@ -109,7 +112,9 @@ public final class RoxyFabricBootstrap {
     }
 
     public static RoxyBytecodePipeline buildPipeline(RoxyTargetProfile profile, RoxyMappings mappings) {
-        return RoxyBytecodePipeline.builder(profile, mappings).build();
+        RoxyBytecodePipeline.Builder builder = RoxyBytecodePipeline.builder(profile, mappings);
+        RoxyVoxy1211Patches.register(builder);
+        return builder.build();
     }
 
     private static boolean isResourcePresent(String resourcePath) {

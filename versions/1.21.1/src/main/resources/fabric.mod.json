@@ -19,6 +19,12 @@
     ],
     "client": [
       "net.rasanovum.roxy.fabric.RoxyFabricClient"
+    ],
+    "sodium:config_api_user": [
+      "net.rasanovum.roxy.fabric.RoxySodiumConfigEntrypoint"
+    ],
+    "modmenu": [
+      "net.rasanovum.roxy.fabric.RoxyModMenuIntegration"
     ]
   },
   "mixins": [
@@ -32,6 +38,7 @@
     "fabric-api": "*"
   },
   "suggests": {
-    "sodium": ">=0.8.12"
+    "sodium": ">=0.8.12",
+    "modmenu": "*"
   }
 }

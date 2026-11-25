@@ -8,7 +8,23 @@
     "RoxySystemReportMixin"
   ],
   "client": [
-    "RoxyPackRepositoryMixin"
+    "RoxyPackRepositoryMixin",
+    "RoxyFogRendererMixin",
+    "RoxyGameRendererMixin",
+    "RoxyShaderResourceMixin",
+    "RoxySoftwareRasterizerMixin",
+    "RoxyMinecraftLevelMixin",
+    "RoxyIrisReloadMixin",
+    "RoxyIrisRenderTargetMixin",
+    "RoxyIrisLevelRendererMixin",
+    "RoxyLodEntityFrameMixin",
+    "RoxyLodIrisShaderMixin",
+    "RoxyLodIrisExtendedShaderMixin",
+    "RoxyFogWeatherMixin",
+    "RoxyFogDawnMixin",
+    "RoxyFogHorizonMixin",
+    "RoxyBetterFogVoxyBridgeMixin",
+    "RoxyGPUBoosterConfigMixin"
   ],
   "injectors": {
     "defaultRequire": 1

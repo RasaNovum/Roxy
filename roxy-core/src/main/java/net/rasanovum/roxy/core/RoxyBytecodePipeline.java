@@ -22,10 +22,12 @@ import org.objectweb.asm.tree.analysis.BasicVerifier;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.UnaryOperator;
 
 public final class RoxyBytecodePipeline {
@@ -47,7 +49,7 @@ public final class RoxyBytecodePipeline {
     private static final String NEWER_DISCONNECT = "disconnect(" + MINECRAFT_SCREEN + "ZZ)V";
     private static final String MC_1_21_1_DISCONNECT = "disconnect(" + MINECRAFT_SCREEN + "Z)V";
 
-    public static final String PIPELINE_VERSION = "phase1-world-cb-1";
+    public static final String PIPELINE_VERSION = "phase2-1211-full-1";
 
     private static final String FABRIC_LOADER = "net/fabricmc/loader/api/FabricLoader";
     private static final String CONTAINER_ACCESS = "net/rasanovum/roxy/fabric/RoxyVoxyContainerAccess";
@@ -123,6 +125,10 @@ public final class RoxyBytecodePipeline {
             patched = remapSinglePass(patched, toIntermediary, Map.of(), false);
         }
         return patched;
+    }
+
+    public static ClassWriter newClassWriter(ClassReader reader, int flags) {
+        return new RoxyClassWriter(reader, flags);
     }
 
     public static void verifyBytecode(byte[] bytecode, String className) {
@@ -467,9 +473,10 @@ public final class RoxyBytecodePipeline {
                 MixinMember shadow = metadata.fields.get(new MemberKey(name, descriptor));
                 if (shadow == null) shadow = metadata.fieldsByName.get(name);
                 if (shadow != null) {
-                    String targetName = stripPrefix(name, shadow.prefix);
+                    boolean hasPrefix = !shadow.prefix.isEmpty() && name.startsWith(shadow.prefix);
+                    String targetName = hasPrefix ? name.substring(shadow.prefix.length()) : name;
                     String mapped = mappings.mapFieldName(metadata.targetOwner(), targetName, shadow.descriptor);
-                    return shadow.prefix + mapped;
+                    return hasPrefix ? shadow.prefix + mapped : mapped;
                 }
             }
             return mappings.mapFieldName(owner, name, descriptor);
@@ -481,16 +488,76 @@ public final class RoxyBytecodePipeline {
                 MixinMember shadow = metadata.methods.get(new MemberKey(name, descriptor));
                 if (shadow == null) shadow = metadata.methodsByName.get(name);
                 if (shadow != null) {
-                    String targetName = stripPrefix(name, shadow.prefix);
+                    boolean hasPrefix = !shadow.prefix.isEmpty() && name.startsWith(shadow.prefix);
+                    String targetName = hasPrefix ? name.substring(shadow.prefix.length()) : name;
                     String mapped = mappings.mapMethodName(metadata.targetOwner(), targetName, shadow.descriptor);
-                    return shadow.prefix + mapped;
+                    return hasPrefix ? shadow.prefix + mapped : mapped;
                 }
             }
             return mappings.mapMethodName(owner, name, descriptor);
         }
+    }
 
-        private static String stripPrefix(String name, String prefix) {
-            return !prefix.isEmpty() && name.startsWith(prefix) ? name.substring(prefix.length()) : name;
+    private static final class RoxyClassWriter extends ClassWriter {
+        private static final Map<String, Class<?>> LOADED_CACHE = new ConcurrentHashMap<>();
+        private final ClassLoader contextClassLoader;
+        private final Set<String> missingCache = new HashSet<>();
+
+        private RoxyClassWriter(ClassReader reader, int flags) {
+            super(reader, flags);
+            this.contextClassLoader = Thread.currentThread().getContextClassLoader();
+        }
+
+        @Override
+        protected String getCommonSuperClass(String type1, String type2) {
+            if (type1.equals(type2)) return type1;
+            try {
+                Class<?> first = loadClass(type1);
+                Class<?> second = loadClass(type2);
+                if (first == null || second == null) return "java/lang/Object";
+                if (first.isAssignableFrom(second)) return first.getName().replace('.', '/');
+                if (second.isAssignableFrom(first)) return second.getName().replace('.', '/');
+                if (first.isInterface() || second.isInterface()) return "java/lang/Object";
+                do {
+                    first = first.getSuperclass();
+                } while (first != null && !first.isAssignableFrom(second));
+                return first == null ? "java/lang/Object" : first.getName().replace('.', '/');
+            } catch (LinkageError | SecurityException ignored) {
+                return "java/lang/Object";
+            }
+        }
+
+        private Class<?> loadClass(String internalName) {
+            Class<?> cached = LOADED_CACHE.get(internalName);
+            if (cached != null) return cached;
+            if (missingCache.contains(internalName)) return null;
+            String binaryName = internalName.replace('/', '.');
+            ClassLoader ownClassLoader = RoxyBytecodePipeline.class.getClassLoader();
+            ClassLoader systemClassLoader = ClassLoader.getSystemClassLoader();
+            Class<?> loaded = tryLoad(binaryName, contextClassLoader);
+            if (loaded == null && ownClassLoader != contextClassLoader) {
+                loaded = tryLoad(binaryName, ownClassLoader);
+            }
+            if (loaded == null && systemClassLoader != contextClassLoader && systemClassLoader != ownClassLoader) {
+                loaded = tryLoad(binaryName, systemClassLoader);
+            }
+            if (loaded == null) {
+                loaded = tryLoad(binaryName, null);
+            }
+            if (loaded != null) {
+                LOADED_CACHE.putIfAbsent(internalName, loaded);
+            } else {
+                missingCache.add(internalName);
+            }
+            return loaded;
+        }
+
+        private static Class<?> tryLoad(String binaryName, ClassLoader classLoader) {
+            try {
+                return Class.forName(binaryName, false, classLoader);
+            } catch (ClassNotFoundException | LinkageError | SecurityException ignored) {
+                return null;
+            }
         }
     }
 
