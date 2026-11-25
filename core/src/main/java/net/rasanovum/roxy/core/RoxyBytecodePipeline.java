@@ -53,7 +53,7 @@ public final class RoxyBytecodePipeline {
     private static final String NEWER_DISCONNECT = "disconnect(" + MINECRAFT_SCREEN + "ZZ)V";
     private static final String MC_1_21_1_DISCONNECT = "disconnect(" + MINECRAFT_SCREEN + "Z)V";
 
-    public static final String PIPELINE_VERSION = "phase2-1211-full-2";
+    public static final String PIPELINE_VERSION = "phase4-1211-full-3";
 
     private static final ThreadLocal<RoxyBytecodePipeline> ACTIVE_PIPELINE = new ThreadLocal<>();
 
@@ -791,11 +791,11 @@ public final class RoxyBytecodePipeline {
                 return remapper.mappings.mapClassString(value);
             }
             if (name.equals("method") && isInjectionAnnotation(descriptor)) {
-                String mapped = remapper.mappings.mapMemberReference(value, metadata.targetOwner());
+                String mapped = remapper.mappings.mapMemberReference(value, metadata.targetOwner(), true);
                 return applyDisconnectAdapt ? adaptMinecraftDisconnect(mapped) : mapped;
             }
             if (descriptor.equals(AT) && name.equals("target")) {
-                return remapper.mappings.mapMemberReference(value, metadata.targetOwner());
+                return remapper.mappings.mapMemberReference(value, metadata.targetOwner(), true);
             }
             if ((descriptor.equals(ACCESSOR) || descriptor.equals(INVOKER)) && name.equals("value")) {
                 return remapper.mappings.mapMemberReference(value, metadata.targetOwner());

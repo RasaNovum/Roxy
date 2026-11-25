@@ -94,6 +94,7 @@ public final class RoxyVoxyPatcher {
                 request.profile().runtimeNamespace().name(),
                 String.valueOf(request.profile().targetClassFileVersion()),
                 request.configFingerprint(),
+                String.valueOf(request.irisLoaded()),
                 String.valueOf(request.sodiumFogStorageAvailable()),
                 String.valueOf(request.nvidiumLoaded()),
                 String.valueOf(request.flashbackLoaded()),
@@ -227,7 +228,10 @@ public final class RoxyVoxyPatcher {
                 && MC_1_20_1_EXCLUDED_CLIENT_MIXINS.contains(mixin)) {
             return true;
         }
-        if (mixin.equals("iris.MixinLevelRenderer") && !request.sodiumFogStorageAvailable()) return true;
+        if (mixin.startsWith("iris.")) {
+            if (!request.irisLoaded()) return true;
+            if (mixin.equals("iris.MixinLevelRenderer") && !request.sodiumFogStorageAvailable()) return true;
+        }
         if (mixin.startsWith("nvidium.") && !request.nvidiumLoaded()) return true;
         if (mixin.startsWith("flashback.") && !request.flashbackLoaded()) return true;
         return false;
@@ -298,6 +302,7 @@ public final class RoxyVoxyPatcher {
             RoxyTargetProfile profile,
             RoxyBytecodePipeline pipeline,
             String configFingerprint,
+            boolean irisLoaded,
             boolean sodiumFogStorageAvailable,
             boolean nvidiumLoaded,
             boolean flashbackLoaded,

@@ -61,6 +61,7 @@ public final class RoxyFabricBootstrap {
                     .orElse("dev");
             Path cacheDir = gameDir.resolve(".fabric").resolve("roxy-cache");
 
+            boolean iris = loader.isModLoaded("iris");
             boolean fogStorage = isResourcePresent(SODIUM_FOG_STORAGE);
             boolean nvidium = loader.isModLoaded("nvidium") || loader.isModLoaded("acedium");
             boolean flashback = loader.isModLoaded("flashback");
@@ -74,7 +75,8 @@ public final class RoxyFabricBootstrap {
                     roxyVersion,
                     profile,
                     pipeline,
-                    "phase4-1201-1",
+                    "phase4-1201-3",
+                    iris,
                     fogStorage,
                     nvidium,
                     flashback,

@@ -147,7 +147,7 @@ public final class RoxyVoxyPatches {
 
         builder.addPostClassMojmapPatch(RoxyVoxyPatches::patchThirdPartyCompat);
         builder.addPostClassMojmapPatch(RoxyVoxyPatches::patchEmbeddiumColorMixer);
-        builder.addPostClassMojmapPatch(RoxyVoxyPatches::relocateSodium05);
+        builder.addPostClassMojmapPatch(RoxyVoxyPatches::relocateLegacyCaffeine);
         builder.addPostClassMojmapPatch(RoxyVoxyPatches::patchJava17Api);
     }
 
@@ -256,20 +256,23 @@ public final class RoxyVoxyPatches {
         return changed[0] ? writer.toByteArray() : input;
     }
 
-    private static byte[] relocateSodium05(byte[] input) {
+    private static byte[] relocateLegacyCaffeine(byte[] input) {
         ClassReader reader = new ClassReader(input);
         ClassWriter writer = new ClassWriter(reader, 0);
         Remapper remapper = new Remapper() {
             @Override
             public String map(String name) {
-                return name.replace("net/caffeinemc/mods/sodium/client/", "me/jellysquid/mods/sodium/client/");
+                return name.replace("net/caffeinemc/mods/sodium/client/", "me/jellysquid/mods/sodium/client/")
+                        .replace("net/caffeinemc/mods/lithium/", "me/jellysquid/mods/lithium/");
             }
 
             @Override
             public Object mapValue(Object value) {
                 if (value instanceof String text) {
                     return text.replace("net/caffeinemc/mods/sodium/client/", "me/jellysquid/mods/sodium/client/")
-                            .replace("net.caffeinemc.mods.sodium.client.", "me.jellysquid.mods.sodium.client.");
+                            .replace("net.caffeinemc.mods.sodium.client.", "me.jellysquid.mods.sodium.client.")
+                            .replace("net/caffeinemc/mods/lithium/", "me/jellysquid/mods/lithium/")
+                            .replace("net.caffeinemc.mods.lithium.", "me.jellysquid.mods.lithium.");
                 }
                 return super.mapValue(value);
             }

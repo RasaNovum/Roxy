@@ -22,6 +22,7 @@ public final class RoxyMappings {
     private final Map<MemberKey, String> methods;
     private final Map<OwnerName, String> fieldNames;
     private final Map<OwnerName, String> methodNames;
+    private final Map<OwnerName, String> methodDescriptors;
     private final Map<String, String> globalFieldNames;
     private final Map<String, String> globalMethodNames;
     private final Map<String, List<String>> hierarchy;
@@ -42,6 +43,7 @@ public final class RoxyMappings {
         this.sourceIsIntermediary = sourceIsIntermediary;
         this.fieldNames = indexNames(fields);
         this.methodNames = indexNames(methods);
+        this.methodDescriptors = indexDescriptors(methods);
         this.globalFieldNames = indexGlobalNames(fields, sourceIsIntermediary);
         this.globalMethodNames = indexGlobalNames(methods, sourceIsIntermediary);
     }
@@ -374,6 +376,10 @@ public final class RoxyMappings {
     }
 
     public String mapMemberReference(String reference, String defaultOwner) {
+        return mapMemberReference(reference, defaultOwner, false);
+    }
+
+    public String mapMemberReference(String reference, String defaultOwner, boolean expandIntermediaryDescriptor) {
         if (reference == null || reference.isBlank()) return reference;
 
         int openParen = reference.indexOf('(');
@@ -427,6 +433,13 @@ public final class RoxyMappings {
             descriptor = mapDescriptor(descriptor);
         } else {
             mappedName = mapMethodNameWithoutDescriptor(owner, name);
+            if (expandIntermediaryDescriptor && sourceIsIntermediary && name.startsWith("method_")) {
+                String uniqueDesc = lookupMemberWithoutDescriptor(methodDescriptors, owner, name);
+                if (uniqueDesc != null) {
+                    descriptor = mapDescriptor(uniqueDesc);
+                    open = 0;
+                }
+            }
             if (mappedName.equals(name)) mappedName = mapFieldNameWithoutDescriptor(owner, name);
         }
 
@@ -438,6 +451,19 @@ public final class RoxyMappings {
             case "owner." -> (dottedOwner ? mappedOwner.replace('/', '.') : mappedOwner) + "." + mappedMember;
             default -> mappedMember;
         };
+    }
+
+    private static Map<OwnerName, String> indexDescriptors(Map<MemberKey, String> members) {
+        Map<OwnerName, String> result = new HashMap<>(members.size());
+        for (MemberKey key : members.keySet()) {
+            OwnerName ownerName = new OwnerName(key.owner(), key.name());
+            String desc = key.descriptor();
+            String existing = result.putIfAbsent(ownerName, desc);
+            if (existing != null && !existing.equals(desc)) {
+                result.put(ownerName, AMBIGUOUS);
+            }
+        }
+        return result;
     }
 
     private static Map<OwnerName, String> indexNames(Map<MemberKey, String> members) {

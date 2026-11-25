@@ -2,7 +2,10 @@ package net.rasanovum.roxy.compat;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.Collection;
 import net.rasanovum.roxy.core.RoxyPlatform;
+import net.rasanovum.roxy.util.RoxyClassLoaders;
+import net.rasanovum.roxy.util.RoxyReflection;
 import org.slf4j.LoggerFactory;
 
 public final class RoxyFogModCompat {
@@ -12,6 +15,13 @@ public final class RoxyFogModCompat {
     private static volatile boolean weatherAttempted;
 
     private RoxyFogModCompat() {}
+
+    static void resetForTest() {
+        accessors = null;
+        attempted = false;
+        weather = null;
+        weatherAttempted = false;
+    }
 
     public static boolean supportedModPresent() {
         return loaded("fog") || loaded("nomansland");
@@ -48,10 +58,7 @@ public final class RoxyFogModCompat {
                     try {
                         ClassLoader loader = Thread.currentThread().getContextClassLoader();
                         if (loader == null) loader = RoxyFogModCompat.class.getClassLoader();
-                        Class<?> config = Class.forName("dev.imb11.fog.config.FogConfig", false, loader);
-                        Class<?> manager = Class.forName("dev.imb11.fog.client.FogManager", false, loader);
-                        current = new Accessors(config.getMethod("getInstance"), config.getField("enableMod"),
-                                manager.getMethod("isInDisabledBiome"));
+                        current = resolveAccessors(loader);
                         accessors = current;
                     } catch (ReflectiveOperationException | LinkageError | RuntimeException exception) {
                         LoggerFactory.getLogger("Roxy").warn("Fog compatibility API is unavailable", exception);
@@ -63,8 +70,26 @@ public final class RoxyFogModCompat {
         try {
             Object cfg = current.config.invoke(null);
             if (cfg == null) return false;
-            return current.enabled.getBoolean(cfg)
-                    && !Boolean.TRUE.equals(current.disabledBiome.invoke(null));
+            boolean enabled = current.invertedToggle
+                    ? !current.toggle.getBoolean(cfg)
+                    : current.toggle.getBoolean(cfg);
+            if (!enabled) return false;
+            if (current.disabledBiome != null && Boolean.TRUE.equals(current.disabledBiome.invoke(null))) {
+                return false;
+            }
+            if (current.disabledDimensions != null) {
+                Object mc = current.minecraft.invoke(null);
+                Object level = mc == null ? null : current.level.get(mc);
+                if (level == null) return false;
+                Object key = current.dimension.invoke(level);
+                Object location = key == null ? null : current.location.invoke(key);
+                Object disabledDims = current.disabledDimensions.get(cfg);
+                if (location != null && disabledDims instanceof Collection<?> collection
+                        && collection.contains(location.toString())) {
+                    return false;
+                }
+            }
+            return true;
         } catch (ReflectiveOperationException | RuntimeException exception) {
             LoggerFactory.getLogger("Roxy").warn("Fog compatibility API failed; retaining event-based fog", exception);
             accessors = null;
@@ -72,11 +97,68 @@ public final class RoxyFogModCompat {
         }
     }
 
-    private record Accessors(Method config, Field enabled, Method disabledBiome) {}
+    static Accessors resolveAccessors(ClassLoader loader) throws ReflectiveOperationException {
+        Class<?> config = Class.forName("dev.imb11.fog.config.FogConfig", false, loader);
+        Class<?> manager = Class.forName("dev.imb11.fog.client.FogManager", false, loader);
+        Method configInstance = config.getMethod("getInstance");
+        Method disabledBiome = tryPublicMethod(manager, "isInDisabledBiome");
+        Field enableMod = tryPublicField(config, "enableMod");
+        if (enableMod != null) {
+            return new Accessors(configInstance, enableMod, false, disabledBiome, null, null, null, null, null, null);
+        }
+        Field disableMod = config.getField("disableMod");
+        Field disabledDimensions = tryPublicField(config, "disabledDimensions");
+        Field disableRaininess = tryPublicField(config, "disableRaininessEffect");
+        if (disabledDimensions == null) {
+            return new Accessors(configInstance, disableMod, true, disabledBiome, null, disableRaininess,
+                    null, null, null, null);
+        }
+        ClassLoader gameLoader = RoxyClassLoaders.findGameLoader(loader);
+        Class<?> minecraft = RoxyClassLoaders.loadMinecraftClass("net.minecraft.client.Minecraft", gameLoader);
+        Class<?> level = RoxyClassLoaders.loadMinecraftClass("net.minecraft.world.level.Level", gameLoader);
+        Class<?> resourceKey = RoxyClassLoaders.loadMinecraftClass("net.minecraft.resources.ResourceKey", gameLoader);
+        return new Accessors(
+                configInstance,
+                disableMod,
+                true,
+                disabledBiome,
+                disabledDimensions,
+                disableRaininess,
+                RoxyReflection.findMethod(minecraft, "getInstance"),
+                RoxyReflection.findField(minecraft, "level"),
+                RoxyReflection.findMethod(level, "dimension"),
+                RoxyReflection.findMethod(resourceKey, "location")
+        );
+    }
+
+    private static Field tryPublicField(Class<?> type, String name) {
+        try {
+            return type.getField(name);
+        } catch (NoSuchFieldException ignored) {
+            return null;
+        }
+    }
+
+    private static Method tryPublicMethod(Class<?> type, String name, Class<?>... parameterTypes) {
+        try {
+            return type.getMethod(name, parameterTypes);
+        } catch (NoSuchMethodException ignored) {
+            return null;
+        }
+    }
 
     public static float weatherProgress(float partialTick, float progress) {
         Accessors currentAccessors = accessors;
         if (currentAccessors == null) return progress;
+        if (currentAccessors.disableRaininess != null) {
+            try {
+                Object cfg = currentAccessors.config.invoke(null);
+                if (cfg != null && currentAccessors.disableRaininess.getBoolean(cfg)) return 0;
+            } catch (ReflectiveOperationException | RuntimeException exception) {
+                LoggerFactory.getLogger("Roxy").warn("Fog weather API failed; using Minecraft weather", exception);
+                return progress;
+            }
+        }
         WeatherAccessors currentWeather = weather;
         if (currentWeather == null && !weatherAttempted) {
             synchronized (RoxyFogModCompat.class) {
@@ -86,11 +168,14 @@ public final class RoxyFogModCompat {
                     try {
                         ClassLoader loader = currentAccessors.config.getDeclaringClass().getClassLoader();
                         Class<?> manager = Class.forName("dev.imb11.fog.client.FogManager", false, loader);
-                        Field underground = manager.getField("undergroundness");
-                        currentWeather = new WeatherAccessors(manager.getMethod("getInstance"), underground,
-                                underground.getType().getMethod("get", float.class),
-                                currentAccessors.config.getDeclaringClass().getField("rainFogMultiplier"));
-                        weather = currentWeather;
+                        Field underground = tryPublicField(manager, "undergroundness");
+                        Method managerInstance = underground == null ? null : tryPublicMethod(manager, "getInstance");
+                        Method valueMethod = underground == null ? null : tryPublicMethod(underground.getType(), "get", float.class);
+                        Field multiplier = tryPublicField(currentAccessors.config.getDeclaringClass(), "rainFogMultiplier");
+                        if (multiplier != null || (underground != null && managerInstance != null && valueMethod != null)) {
+                            currentWeather = new WeatherAccessors(managerInstance, underground, valueMethod, multiplier);
+                            weather = currentWeather;
+                        }
                     } catch (ReflectiveOperationException | LinkageError | RuntimeException exception) {
                         LoggerFactory.getLogger("Roxy").warn("Fog weather API unavailable; using Minecraft weather", exception);
                     }
@@ -99,16 +184,23 @@ public final class RoxyFogModCompat {
         }
         if (currentWeather == null) return progress;
         try {
+            if (currentWeather.multiplier != null) {
+                Object cfg = currentAccessors.config.invoke(null);
+                if (cfg == null) return progress;
+                float strength = currentWeather.multiplier.getFloat(cfg);
+                if (!Float.isFinite(strength)) return progress;
+                if (strength <= 0) return 0;
+            }
+            if (currentWeather.manager == null || currentWeather.undergroundness == null || currentWeather.value == null) {
+                return progress;
+            }
             Object manager = currentWeather.manager.invoke(null);
             if (manager == null) return progress;
             Object undergroundObj = currentWeather.undergroundness.get(manager);
             if (undergroundObj == null) return progress;
-            Object cfg = currentAccessors.config.invoke(null);
-            if (cfg == null) return progress;
             float underground = (float) currentWeather.value.invoke(undergroundObj, partialTick);
-            float strength = currentWeather.multiplier.getFloat(cfg);
-            if (!Float.isFinite(strength) || !Float.isFinite(underground)) return progress;
-            return strength <= 0 ? 0 : progress * (1 - Math.max(0, Math.min(1, underground)));
+            if (!Float.isFinite(underground)) return progress;
+            return progress * (1 - Math.max(0, Math.min(1, underground)));
         } catch (ReflectiveOperationException | RuntimeException exception) {
             LoggerFactory.getLogger("Roxy").warn("Fog weather API failed; using Minecraft weather", exception);
             weather = null;
@@ -116,6 +208,18 @@ public final class RoxyFogModCompat {
         }
     }
 
-    private record WeatherAccessors(Method manager, Field undergroundness, Method value, Field multiplier) {}
+    record Accessors(
+            Method config,
+            Field toggle,
+            boolean invertedToggle,
+            Method disabledBiome,
+            Field disabledDimensions,
+            Field disableRaininess,
+            Method minecraft,
+            Field level,
+            Method dimension,
+            Method location
+    ) {}
 
+    private record WeatherAccessors(Method manager, Field undergroundness, Method value, Field multiplier) {}
 }
