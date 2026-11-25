@@ -69,6 +69,7 @@ prism {
             dependencies {
                 modCompileOnly("maven.modrinth:sodium:mc1.20.1-0.5.13-fabric")
                 modRuntimeOnly("maven.modrinth:sodium:mc1.20.1-0.5.13-fabric")
+                modCompileOnly("com.terraformersmc:modmenu:7.2.2")
             }
             rawLoom {
                 runs {
@@ -326,4 +327,11 @@ project(":1.21.1") {
 
 project(":1.20.1") {
     configureFabricRoxyTarget("1.20.1")
+    configurations.configureEach {
+        resolutionStrategy.eachDependency {
+            if (requested.group == "org.lwjgl") {
+                useVersion("3.3.1")
+            }
+        }
+    }
 }

@@ -20,14 +20,15 @@ public final class RoxyFabricBootstrap {
     private static final Logger LOGGER = LoggerFactory.getLogger("Roxy");
     private static final String SODIUM_FOG_STORAGE = "net/caffeinemc/mods/sodium/client/util/FogStorage.class";
     private static final String C2ME_OPENCL_MARKER = "com/ishland/c2me/opts/accel/opencl/";
-    private static volatile boolean bootstrapped;
+    private static volatile boolean prepared;
+    private static volatile boolean mixinsRegistered;
 
     private RoxyFabricBootstrap() {
     }
 
-    public static synchronized void bootstrap() {
-        if (bootstrapped) return;
-        bootstrapped = true;
+    public static synchronized void prepare() {
+        if (prepared) return;
+        prepared = true;
 
         FabricLoader loader = FabricLoader.getInstance();
         Path gameDir = loader.getGameDir().toAbsolutePath().normalize();
@@ -73,7 +74,7 @@ public final class RoxyFabricBootstrap {
                     roxyVersion,
                     profile,
                     pipeline,
-                    "phase2-1211-2",
+                    "phase2-1211-4",
                     fogStorage,
                     nvidium,
                     flashback,
@@ -90,15 +91,6 @@ public final class RoxyFabricBootstrap {
             RoxyVoxyContainerAccess.install(bundle);
             RoxyBootstrapState.markPatched(discovery.voxyJar(), roxyModsDir, bundle);
 
-            for (String config : bundle.commonMixinConfigs()) {
-                Mixins.addConfiguration(config);
-            }
-            if (loader.getEnvironmentType() == EnvType.CLIENT) {
-                for (String config : bundle.clientMixinConfigs()) {
-                    Mixins.addConfiguration(config);
-                }
-            }
-
             LOGGER.info("Roxy prepared Voxy {} ({}) with {} libraries on Fabric 1.21.1 ({})",
                     bundle.descriptor().version(),
                     bundle.cacheHit() ? "cache hit" : "patched",
@@ -108,6 +100,24 @@ public final class RoxyFabricBootstrap {
             RoxyBootstrapState.markFailed(throwable);
             LOGGER.error("Roxy failed to bootstrap Voxy on Fabric 1.21.1", throwable);
             throw new IllegalStateException("Roxy failed to bootstrap Voxy", throwable);
+        }
+    }
+
+    public static synchronized void registerMixins() {
+        prepare();
+        if (mixinsRegistered) return;
+        mixinsRegistered = true;
+
+        RoxyVoxyPatcher.PatchedVoxyBundle bundle = RoxyBootstrapState.bundle();
+        if (bundle == null) return;
+
+        for (String config : bundle.commonMixinConfigs()) {
+            Mixins.addConfiguration(config);
+        }
+        if (FabricLoader.getInstance().getEnvironmentType() == EnvType.CLIENT) {
+            for (String config : bundle.clientMixinConfigs()) {
+                Mixins.addConfiguration(config);
+            }
         }
     }
 

@@ -13,6 +13,7 @@ import java.util.Set;
 public final class RoxyMixinPlugin implements IMixinConfigPlugin {
     @Override
     public void onLoad(String mixinPackage) {
+        RoxyFabricBootstrap.prepare();
     }
 
     @Override

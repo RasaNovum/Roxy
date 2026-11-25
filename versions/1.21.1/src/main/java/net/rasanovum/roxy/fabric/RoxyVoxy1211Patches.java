@@ -762,14 +762,19 @@ public final class RoxyVoxy1211Patches {
                         } else if (opcode == Opcodes.GETSTATIC
                                 && owner.equals(RENDER_TYPE)
                                 && fieldDesc.equals("L" + RENDER_TYPE + ";")) {
-                            String mappedName = switch (fieldName) {
-                                case "field_60923" -> "SOLID";
-                                case "field_60925" -> "CUTOUT";
-                                case "field_60926" -> "TRANSLUCENT";
-                                case "field_60927" -> "TRIPWIRE";
-                                default -> fieldName;
+                            String method = switch (fieldName) {
+                                case "field_60923", "SOLID" -> "solid";
+                                case "field_60925", "CUTOUT" -> "cutout";
+                                case "field_60926", "TRANSLUCENT" -> "translucent";
+                                case "field_60927", "TRIPWIRE" -> "tripwire";
+                                case "CUTOUT_MIPPED" -> "cutoutMipped";
+                                default -> null;
                             };
-                            super.visitFieldInsn(opcode, owner, mappedName, fieldDesc);
+                            if (method == null) {
+                                super.visitFieldInsn(opcode, owner, fieldName, fieldDesc);
+                            } else {
+                                super.visitMethodInsn(Opcodes.INVOKESTATIC, owner, method, "()" + fieldDesc, false);
+                            }
                         } else {
                             super.visitFieldInsn(opcode, owner, fieldName, fieldDesc);
                         }

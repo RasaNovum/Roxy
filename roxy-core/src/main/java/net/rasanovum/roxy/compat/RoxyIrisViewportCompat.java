@@ -19,6 +19,8 @@ public final class RoxyIrisViewportCompat {
             "me.cortex.voxy.client.core.util.IrisUtil$CapturedViewportParameters";
     private static final String CHUNK_RENDER_MATRICES =
             "net.caffeinemc.mods.sodium.client.render.chunk.ChunkRenderMatrices";
+    private static final String LEGACY_CHUNK_RENDER_MATRICES =
+            "me.jellysquid.mods.sodium.client.render.chunk.ChunkRenderMatrices";
     private static final String VOXY_RENDER_SYSTEM = "me.cortex.voxy.client.core.VoxyRenderSystem";
     private static final int[] SAVED_VIEWPORT = new int[4];
 
@@ -124,7 +126,7 @@ public final class RoxyIrisViewportCompat {
             try {
                 ClassLoader loader = RoxyClassLoaders.findGameLoader(hint);
                 Class<?> irisUtil = Class.forName(IRIS_UTIL, false, loader);
-                Class<?> matrices = Class.forName(CHUNK_RENDER_MATRICES, false, loader);
+                Class<?> matrices = loadChunkRenderMatrices(loader);
                 Class<?> captured = Class.forName(CAPTURED_VIEWPORT, false, loader);
                 Class<?> renderSystem = Class.forName(VOXY_RENDER_SYSTEM, false, loader);
                 Class<?> minecraftClass = RoxyClassLoaders.loadMinecraftClass("net.minecraft.client.Minecraft", loader);
@@ -154,6 +156,14 @@ public final class RoxyIrisViewportCompat {
                 }
                 return null;
             }
+        }
+    }
+
+    private static Class<?> loadChunkRenderMatrices(ClassLoader loader) throws ClassNotFoundException {
+        try {
+            return Class.forName(CHUNK_RENDER_MATRICES, false, loader);
+        } catch (ClassNotFoundException ignored) {
+            return Class.forName(LEGACY_CHUNK_RENDER_MATRICES, false, loader);
         }
     }
 

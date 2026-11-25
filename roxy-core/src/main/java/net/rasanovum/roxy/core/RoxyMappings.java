@@ -214,6 +214,10 @@ public final class RoxyMappings {
         return hierarchy.size();
     }
 
+    List<String> directParents(String internalName) {
+        return hierarchy.get(internalName);
+    }
+
     public String mapClass(String internalName) {
         if (internalName == null) return null;
         return classes.getOrDefault(internalName, internalName);
@@ -251,6 +255,16 @@ public final class RoxyMappings {
     public String mapMethodName(String owner, String name, String descriptor) {
         String mapped = lookupMember(methods, owner, name, descriptor);
         return mapped == null ? uniqueGlobalName(globalMethodNames, name) : mapped;
+    }
+
+    String mapInheritedMethodName(String superName, String[] interfaces, String name, String descriptor) {
+        String mapped = lookupMember(methods, superName, name, descriptor);
+        if (mapped != null) return mapped;
+        for (String iface : interfaces) {
+            mapped = lookupMember(methods, iface, name, descriptor);
+            if (mapped != null) return mapped;
+        }
+        return null;
     }
 
     public String mapFieldNameWithoutDescriptor(String owner, String name) {

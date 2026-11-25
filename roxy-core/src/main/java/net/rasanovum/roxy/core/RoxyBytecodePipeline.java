@@ -20,7 +20,11 @@ import org.objectweb.asm.tree.analysis.AnalyzerException;
 import org.objectweb.asm.tree.analysis.BasicValue;
 import org.objectweb.asm.tree.analysis.BasicVerifier;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -49,12 +53,15 @@ public final class RoxyBytecodePipeline {
     private static final String NEWER_DISCONNECT = "disconnect(" + MINECRAFT_SCREEN + "ZZ)V";
     private static final String MC_1_21_1_DISCONNECT = "disconnect(" + MINECRAFT_SCREEN + "Z)V";
 
-    public static final String PIPELINE_VERSION = "phase2-1211-full-1";
+    public static final String PIPELINE_VERSION = "phase2-1211-full-2";
+
+    private static final ThreadLocal<RoxyBytecodePipeline> ACTIVE_PIPELINE = new ThreadLocal<>();
 
     private static final String FABRIC_LOADER = "net/fabricmc/loader/api/FabricLoader";
     private static final String CONTAINER_ACCESS = "net/rasanovum/roxy/fabric/RoxyVoxyContainerAccess";
     private static final String VOXY_COMMON = "me/cortex/voxy/commonImpl/VoxyCommon";
     private static final String VOXY_SERIALIZATION = "me/cortex/voxy/common/config/Serialization";
+    private static final String VOXY_DEFAULT_BIOME_PROVIDER = "me/cortex/voxy/commonImpl/importers/WorldImporter$1";
     private static final String VOXY_WORLD_MIXIN = "me/cortex/voxy/commonImpl/mixin/minecraft/MixinWorld";
     private static final String VOXY_WORLD_CALLBACK = "voxy$injectIdentifier";
     private static final String VOXY_WORLD_CALLBACK_ORIGINAL = "roxy$voxyInjectIdentifier";
@@ -74,16 +81,19 @@ public final class RoxyBytecodePipeline {
     private final RoxyTargetProfile profile;
     private final RoxyMappings toMojmap;
     private final RoxyMappings toIntermediary;
+    private final Map<ClassResource, ClassHeader> classHeaders = new ConcurrentHashMap<>();
     private final Map<String, String> classAliases;
     private final Map<String, List<UnaryOperator<byte[]>>> classPatches;
     private final List<UnaryOperator<byte[]>> globalMojmapPatches;
+    private final List<UnaryOperator<byte[]>> postClassMojmapPatches;
 
     private RoxyBytecodePipeline(
             RoxyTargetProfile profile,
             RoxyMappings mappings,
             Map<String, String> classAliases,
             Map<String, List<UnaryOperator<byte[]>>> classPatches,
-            List<UnaryOperator<byte[]>> globalMojmapPatches
+            List<UnaryOperator<byte[]>> globalMojmapPatches,
+            List<UnaryOperator<byte[]>> postClassMojmapPatches
     ) {
         this.profile = profile;
         this.toMojmap = mappings.toMojmap();
@@ -91,6 +101,7 @@ public final class RoxyBytecodePipeline {
         this.classAliases = Map.copyOf(classAliases);
         this.classPatches = copyPatchMap(classPatches);
         this.globalMojmapPatches = List.copyOf(globalMojmapPatches);
+        this.postClassMojmapPatches = List.copyOf(postClassMojmapPatches);
     }
 
     public static Builder builder(RoxyTargetProfile profile, RoxyMappings mappings) {
@@ -98,6 +109,20 @@ public final class RoxyBytecodePipeline {
     }
 
     public byte[] transform(byte[] input) {
+        RoxyBytecodePipeline previous = ACTIVE_PIPELINE.get();
+        ACTIVE_PIPELINE.set(this);
+        try {
+            return transformClass(input);
+        } finally {
+            if (previous == null) {
+                ACTIVE_PIPELINE.remove();
+            } else {
+                ACTIVE_PIPELINE.set(previous);
+            }
+        }
+    }
+
+    private byte[] transformClass(byte[] input) {
         byte[] mojmapBytes = remapSinglePass(input, toMojmap, classAliases, true);
         ClassReader reader = new ClassReader(mojmapBytes);
         String mojmapClassName = reader.getClassName();
@@ -108,6 +133,9 @@ public final class RoxyBytecodePipeline {
         }
         if (mojmapClassName.equals(VOXY_COMMON) || mojmapClassName.equals(VOXY_SERIALIZATION)) {
             patched = patchVoxyModContainerLookup(patched);
+        }
+        if (mojmapClassName.equals(VOXY_DEFAULT_BIOME_PROVIDER)) {
+            patched = patchDefaultBiomeProviderPack(patched);
         }
         if (mojmapClassName.equals(VOXY_WORLD_MIXIN)) {
             patched = patchVoxyWorldCallback(patched);
@@ -120,6 +148,9 @@ public final class RoxyBytecodePipeline {
             for (UnaryOperator<byte[]> patch : specific) {
                 patched = patch.apply(patched);
             }
+        }
+        for (UnaryOperator<byte[]> postPatch : postClassMojmapPatches) {
+            patched = postPatch.apply(patched);
         }
         if (profile.outputsIntermediary()) {
             patched = remapSinglePass(patched, toIntermediary, Map.of(), false);
@@ -158,10 +189,29 @@ public final class RoxyBytecodePipeline {
         ClassReader reader = new ClassReader(input);
         MixinMetadata metadata = MixinMetadata.read(reader);
         String sourceClass = reader.getClassName();
-        RoxyRemapper remapper = new RoxyRemapper(mappings, aliases, sourceClass, metadata);
+        Map<MemberKey, String> overrides = applyDisconnectAdapt ? Map.of() : mapOverrides(reader, mappings);
+        RoxyRemapper remapper = new RoxyRemapper(mappings, aliases, sourceClass, metadata, overrides);
         ClassWriter writer = new ClassWriter(reader, 0);
         reader.accept(new RoxyClassRemapper(writer, remapper, metadata, applyDisconnectAdapt), 0);
         return writer.toByteArray();
+    }
+
+    private static Map<MemberKey, String> mapOverrides(ClassReader reader, RoxyMappings mappings) {
+        String superName = reader.getSuperName();
+        String[] interfaces = reader.getInterfaces();
+        Map<MemberKey, String> overrides = new HashMap<>();
+        reader.accept(new ClassVisitor(Opcodes.ASM9) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
+                if ((access & (Opcodes.ACC_PUBLIC | Opcodes.ACC_PROTECTED)) != 0
+                        && (access & Opcodes.ACC_STATIC) == 0 && !name.startsWith("<")) {
+                    String mapped = mappings.mapInheritedMethodName(superName, interfaces, name, descriptor);
+                    if (mapped != null) overrides.put(new MemberKey(name, descriptor), mapped);
+                }
+                return null;
+            }
+        }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return overrides;
     }
 
     private static byte[] lowerClassVersion(byte[] input, int maxVersion) {
@@ -206,6 +256,39 @@ public final class RoxyBytecodePipeline {
                 };
             }
         }, 0);
+        return writer.toByteArray();
+    }
+
+    private static byte[] patchDefaultBiomeProviderPack(byte[] input) {
+        ClassReader reader = new ClassReader(input);
+        ClassNode node = new ClassNode();
+        reader.accept(node, 0);
+
+        String packedData = "net/minecraft/world/level/chunk/PalettedContainerRO$PackedData";
+        String oldDescriptor = "(Lnet/minecraft/class_6563;)L" + packedData + ";";
+        String descriptor = "(Lnet/minecraft/core/IdMap;Lnet/minecraft/world/level/chunk/PalettedContainer$Strategy;)L"
+                + packedData + ";";
+        if (!node.methods.removeIf(method -> method.name.equals("pack") && method.desc.equals(oldDescriptor))) {
+            return input;
+        }
+        if (node.methods.stream().noneMatch(method -> method.name.equals("pack") && method.desc.equals(descriptor))) {
+            MethodNode pack = new MethodNode(Opcodes.ACC_PUBLIC, "pack", descriptor, null, null);
+            pack.visitCode();
+            pack.visitTypeInsn(Opcodes.NEW, packedData);
+            pack.visitInsn(Opcodes.DUP);
+            pack.visitVarInsn(Opcodes.ALOAD, 0);
+            pack.visitFieldInsn(Opcodes.GETFIELD, node.name, "val$defaultBiome", "Lnet/minecraft/core/Holder$Reference;");
+            pack.visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/List", "of", "(Ljava/lang/Object;)Ljava/util/List;", true);
+            pack.visitMethodInsn(Opcodes.INVOKESTATIC, "java/util/Optional", "empty", "()Ljava/util/Optional;", false);
+            pack.visitMethodInsn(Opcodes.INVOKESPECIAL, packedData, "<init>", "(Ljava/util/List;Ljava/util/Optional;)V", false);
+            pack.visitInsn(Opcodes.ARETURN);
+            pack.visitMaxs(4, 3);
+            pack.visitEnd();
+            node.methods.add(pack);
+        }
+
+        ClassWriter writer = new ClassWriter(reader, 0);
+        node.accept(writer);
         return writer.toByteArray();
     }
 
@@ -322,6 +405,7 @@ public final class RoxyBytecodePipeline {
         private final Map<String, String> classAliases = new HashMap<>();
         private final Map<String, List<UnaryOperator<byte[]>>> classPatches = new HashMap<>();
         private final List<UnaryOperator<byte[]>> globalMojmapPatches = new ArrayList<>();
+        private final List<UnaryOperator<byte[]>> postClassMojmapPatches = new ArrayList<>();
 
         private Builder(RoxyTargetProfile profile, RoxyMappings mappings) {
             this.profile = profile;
@@ -343,8 +427,13 @@ public final class RoxyBytecodePipeline {
             return this;
         }
 
+        public Builder addPostClassMojmapPatch(UnaryOperator<byte[]> patch) {
+            postClassMojmapPatches.add(patch);
+            return this;
+        }
+
         public RoxyBytecodePipeline build() {
-            return new RoxyBytecodePipeline(profile, mappings, classAliases, classPatches, globalMojmapPatches);
+            return new RoxyBytecodePipeline(profile, mappings, classAliases, classPatches, globalMojmapPatches, postClassMojmapPatches);
         }
     }
 
@@ -447,17 +536,20 @@ public final class RoxyBytecodePipeline {
         private final Map<String, String> aliases;
         private final String mixinClass;
         private final MixinMetadata metadata;
+        private final Map<MemberKey, String> overrides;
 
         private RoxyRemapper(
                 RoxyMappings mappings,
                 Map<String, String> aliases,
                 String mixinClass,
-                MixinMetadata metadata
+                MixinMetadata metadata,
+                Map<MemberKey, String> overrides
         ) {
             this.mappings = mappings;
             this.aliases = aliases;
             this.mixinClass = mixinClass;
             this.metadata = metadata;
+            this.overrides = overrides;
         }
 
         @Override
@@ -493,71 +585,138 @@ public final class RoxyBytecodePipeline {
                     String mapped = mappings.mapMethodName(metadata.targetOwner(), targetName, shadow.descriptor);
                     return hasPrefix ? shadow.prefix + mapped : mapped;
                 }
+                String override = overrides.get(new MemberKey(name, descriptor));
+                if (override != null) return override;
             }
             return mappings.mapMethodName(owner, name, descriptor);
         }
     }
 
-    private static final class RoxyClassWriter extends ClassWriter {
-        private static final Map<String, Class<?>> LOADED_CACHE = new ConcurrentHashMap<>();
-        private final ClassLoader contextClassLoader;
+    static final class RoxyClassWriter extends ClassWriter {
+        private static final String OBJECT = "java/lang/Object";
+
+        private final RoxyBytecodePipeline pipeline = ACTIVE_PIPELINE.get();
+        private final ClassLoader contextClassLoader = Thread.currentThread().getContextClassLoader();
+        private final ClassLoader ownClassLoader = RoxyBytecodePipeline.class.getClassLoader();
+        private final ClassLoader systemClassLoader = ClassLoader.getSystemClassLoader();
+        private final Map<ClassResource, ClassHeader> classHeaders;
+        private final String currentClass;
+        private final ClassHeader currentHeader;
         private final Set<String> missingCache = new HashSet<>();
 
         private RoxyClassWriter(ClassReader reader, int flags) {
             super(reader, flags);
-            this.contextClassLoader = Thread.currentThread().getContextClassLoader();
+            classHeaders = pipeline == null ? new ConcurrentHashMap<>() : pipeline.classHeaders;
+            currentClass = reader.getClassName();
+            currentHeader = new ClassHeader(reader.getAccess(), reader.getSuperName(), List.of(reader.getInterfaces()));
         }
 
         @Override
         protected String getCommonSuperClass(String type1, String type2) {
             if (type1.equals(type2)) return type1;
-            try {
-                Class<?> first = loadClass(type1);
-                Class<?> second = loadClass(type2);
-                if (first == null || second == null) return "java/lang/Object";
-                if (first.isAssignableFrom(second)) return first.getName().replace('.', '/');
-                if (second.isAssignableFrom(first)) return second.getName().replace('.', '/');
-                if (first.isInterface() || second.isInterface()) return "java/lang/Object";
-                do {
-                    first = first.getSuperclass();
-                } while (first != null && !first.isAssignableFrom(second));
-                return first == null ? "java/lang/Object" : first.getName().replace('.', '/');
-            } catch (LinkageError | SecurityException ignored) {
-                return "java/lang/Object";
+            if (OBJECT.equals(type1) || OBJECT.equals(type2)) return OBJECT;
+            if (isAssignableFrom(type1, type2)) return type1;
+            if (isAssignableFrom(type2, type1)) return type2;
+
+            ClassHeader first = findHeader(type1);
+            ClassHeader second = findHeader(type2);
+            if (first == null || second == null || first.isInterface() || second.isInterface()) return OBJECT;
+
+            Set<String> visited = new HashSet<>();
+            visited.add(type1);
+            for (String parent = first.superName(); parent != null && visited.add(parent); ) {
+                if (isAssignableFrom(parent, type2)) return parent;
+                ClassHeader header = findHeader(parent);
+                parent = header == null ? null : header.superName();
             }
+            return OBJECT;
         }
 
-        private Class<?> loadClass(String internalName) {
-            Class<?> cached = LOADED_CACHE.get(internalName);
-            if (cached != null) return cached;
+        private boolean isAssignableFrom(String target, String source) {
+            if (OBJECT.equals(target)) return true;
+            Set<String> visited = new HashSet<>();
+            Deque<String> pending = new ArrayDeque<>();
+            pending.add(source);
+            while (!pending.isEmpty()) {
+                String type = pending.removeFirst();
+                if (!visited.add(type)) continue;
+                if (target.equals(type)) return true;
+                ClassHeader header = findHeader(type);
+                if (header != null) {
+                    if (header.superName() != null) pending.addLast(header.superName());
+                    pending.addAll(header.interfaces());
+                } else if (pipeline != null) {
+                    List<String> parents = pipeline.toIntermediary.directParents(type);
+                    if (parents != null) pending.addAll(parents);
+                }
+            }
+            return false;
+        }
+
+        private ClassHeader findHeader(String internalName) {
+            if (currentClass.equals(internalName)) return currentHeader;
             if (missingCache.contains(internalName)) return null;
-            String binaryName = internalName.replace('/', '.');
-            ClassLoader ownClassLoader = RoxyBytecodePipeline.class.getClassLoader();
-            ClassLoader systemClassLoader = ClassLoader.getSystemClassLoader();
-            Class<?> loaded = tryLoad(binaryName, contextClassLoader);
-            if (loaded == null && ownClassLoader != contextClassLoader) {
-                loaded = tryLoad(binaryName, ownClassLoader);
-            }
-            if (loaded == null && systemClassLoader != contextClassLoader && systemClassLoader != ownClassLoader) {
-                loaded = tryLoad(binaryName, systemClassLoader);
-            }
-            if (loaded == null) {
-                loaded = tryLoad(binaryName, null);
-            }
-            if (loaded != null) {
-                LOADED_CACHE.putIfAbsent(internalName, loaded);
-            } else {
-                missingCache.add(internalName);
-            }
-            return loaded;
+            ClassResource key = new ClassResource(contextClassLoader, internalName);
+            ClassHeader header = classHeaders.computeIfAbsent(key, resource -> readHeader(resource.internalName()));
+            if (header == null) missingCache.add(internalName);
+            return header;
         }
 
-        private static Class<?> tryLoad(String binaryName, ClassLoader classLoader) {
-            try {
-                return Class.forName(binaryName, false, classLoader);
-            } catch (ClassNotFoundException | LinkageError | SecurityException ignored) {
+        private ClassHeader readHeader(String internalName) {
+            ClassHeader header = readResource(internalName);
+            if (header != null || pipeline == null) return header;
+            String intermediary = pipeline.toIntermediary.mapClass(internalName);
+            if (intermediary.equals(internalName)) return null;
+
+            header = readResource(intermediary);
+            if (header == null) return null;
+            return new ClassHeader(
+                    header.access(),
+                    pipeline.toMojmap.mapClass(header.superName()),
+                    header.interfaces().stream().map(pipeline.toMojmap::mapClass).toList()
+            );
+        }
+
+        private ClassHeader readResource(String internalName) {
+            String resource = internalName + ".class";
+            try (InputStream stream = openClassResource(resource)) {
+                if (stream == null) return null;
+                ClassHeader[] header = new ClassHeader[1];
+                new ClassReader(stream).accept(new ClassVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visit(int version, int access, String name, String signature, String superName, String[] interfaces) {
+                        header[0] = new ClassHeader(access, superName, List.of(interfaces));
+                    }
+                }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+                return header[0];
+            } catch (IOException | IllegalArgumentException | SecurityException ignored) {
                 return null;
             }
+        }
+
+        private InputStream openClassResource(String resource) {
+            if (contextClassLoader != null) {
+                InputStream stream = contextClassLoader.getResourceAsStream(resource);
+                if (stream != null) return stream;
+            }
+            if (ownClassLoader != null && ownClassLoader != contextClassLoader) {
+                InputStream stream = ownClassLoader.getResourceAsStream(resource);
+                if (stream != null) return stream;
+            }
+            if (systemClassLoader != null && systemClassLoader != contextClassLoader && systemClassLoader != ownClassLoader) {
+                InputStream stream = systemClassLoader.getResourceAsStream(resource);
+                if (stream != null) return stream;
+            }
+            return Object.class.getResourceAsStream("/" + resource);
+        }
+    }
+
+    private record ClassResource(ClassLoader loader, String internalName) {
+    }
+
+    private record ClassHeader(int access, String superName, List<String> interfaces) {
+        private boolean isInterface() {
+            return (access & Opcodes.ACC_INTERFACE) != 0;
         }
     }
 

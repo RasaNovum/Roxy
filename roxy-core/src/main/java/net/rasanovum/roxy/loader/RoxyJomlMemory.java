@@ -59,6 +59,17 @@ public final class RoxyJomlMemory {
         return value;
     }
 
+    public static Vector4f readFromAddress(Vector4f value, long address) {
+        if (!FALLBACK) return value.setFromAddress(address);
+        requireAddress(address);
+        return value.set(
+                MemoryUtil.memGetFloat(address),
+                MemoryUtil.memGetFloat(address + 4),
+                MemoryUtil.memGetFloat(address + 8),
+                MemoryUtil.memGetFloat(address + 12)
+        );
+    }
+
     public static Vector3fc writeToAddress(Vector3f value, long address) {
         if (!FALLBACK) return value.getToAddress(address);
         requireAddress(address);
@@ -66,6 +77,16 @@ public final class RoxyJomlMemory {
         MemoryUtil.memPutFloat(address + 4, value.y());
         MemoryUtil.memPutFloat(address + 8, value.z());
         return value;
+    }
+
+    public static Vector3f readFromAddress(Vector3f value, long address) {
+        if (!FALLBACK) return value.setFromAddress(address);
+        requireAddress(address);
+        return value.set(
+                MemoryUtil.memGetFloat(address),
+                MemoryUtil.memGetFloat(address + 4),
+                MemoryUtil.memGetFloat(address + 8)
+        );
     }
 
     public static Vector2fc writeToAddress(Vector2f value, long address) {

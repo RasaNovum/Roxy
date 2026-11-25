@@ -38,6 +38,12 @@ public final class RoxyVoxyPatcher {
             "minecraft.MixinClientCommonPacketListenerImpl"
     );
 
+    private static final Set<String> UNSUPPORTED_DEBUG_CLASSES = Set.of(
+            "me/cortex/voxy/client/DebugEntries$1.class",
+            "me/cortex/voxy/client/DebugEntries$2.class",
+            "me/cortex/voxy/client/VoxyDebugScreenEntry.class"
+    );
+
     private RoxyVoxyPatcher() {
     }
 
@@ -115,6 +121,9 @@ public final class RoxyVoxyPatcher {
                     hasPackMcmeta = true;
                 }
                 if (!entry.isDirectory() && entryName.endsWith(".class")) {
+                    if (isUnsupportedClass(entryName, request)) {
+                        continue;
+                    }
                     byte[] raw;
                     try (InputStream stream = input.getInputStream(entry)) {
                         raw = stream.readAllBytes();
@@ -202,6 +211,14 @@ public final class RoxyVoxyPatcher {
         }
         config.add("mixins", filtered);
         return config.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static boolean isUnsupportedClass(String entryName, PatchRequest request) {
+        if (UNSUPPORTED_DEBUG_CLASSES.contains(entryName)) return true;
+        if (!request.profile().requiresJava17Lowering()) return false;
+        return entryName.startsWith("me/cortex/voxy/client/config/VoxyConfigMenu")
+                || entryName.startsWith("me/cortex/voxy/client/config/SodiumConfigBuilder")
+                || entryName.startsWith("me/cortex/voxy/client/config/ModMenuIntegration");
     }
 
     private static boolean shouldExcludeClientMixin(String mixin, PatchRequest request) {
