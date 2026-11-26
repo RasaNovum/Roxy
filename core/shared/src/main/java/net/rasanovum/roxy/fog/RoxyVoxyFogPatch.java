@@ -25,6 +25,8 @@ public final class RoxyVoxyFogPatch {
     private static final float[] terrainFogEnd = new float[4];
     private static final float[] terrainFogColour = new float[4];
     private static final float[] nativeTerrainFogColour = new float[4];
+    private static volatile float nativeTerrainFogStart = Float.NaN;
+    private static volatile float nativeTerrainFogEnd = Float.NaN;
     private static volatile int nativeTerrainFogShape;
     private static volatile boolean terrainFogPrepared;
     private static volatile boolean normalFogShaderSupport;
@@ -104,8 +106,11 @@ public final class RoxyVoxyFogPatch {
                         || shape != originalShape;
                 if (!modModifiedFog && builtinTerrainFogAllowed() && Float.isFinite(lodDistance) && lodDistance > 16.0F) {
                     RoxyFogConfig.Settings terrainFog = RoxyFogConfig.get();
-                    float terrainStart = terrainFog.computeStart(lodDistance);
-                    float terrainEnd = lodDistance;
+                    RoxyFogRange thickRange = thickDimensionFog
+                            ? computeThickDimensionFog(start, end, viewDistance, lodDistance, terrainFog)
+                            : null;
+                    float terrainStart = thickRange != null ? thickRange.start() : terrainFog.computeStart(lodDistance);
+                    float terrainEnd = thickRange != null ? thickRange.end() : lodDistance;
                     FogSetter setter = getFogSetter();
                     if (setter != null && Float.isFinite(terrainStart) && Float.isFinite(terrainEnd)
                             && terrainStart >= 0.0F && terrainEnd > terrainStart) {
@@ -116,22 +121,30 @@ public final class RoxyVoxyFogPatch {
                         nativeTerrainFogColour[1] = nativeFog.green();
                         nativeTerrainFogColour[2] = nativeFog.blue();
                         nativeTerrainFogColour[3] = nativeFog.alpha();
+                        nativeTerrainFogStart = terrainStart;
+                        nativeTerrainFogEnd = terrainEnd;
                         nativeTerrainFogShape = shape;
                         terrainFogRequested = true;
                         extendedFogMode = shape == 1 ? 2 : 1;
                         return;
                     }
                 }
-                RoxyFogRange range = (fogMod || (thickDimensionFog && modModifiedFog))
-                        ? RoxyFogRange.extendModified(start, end, viewDistance, lodDistance)
-                        : RoxyFogRange.extend(originalStart, originalEnd, originalShape, start, end, shape, viewDistance, lodDistance);
-                if (range != null && RoxyFogModCompat.supportedModPresent()) {
-                    float voxyDistance = Math.round(lodDistance / 32.0F) * 32.0F;
-                    var settings = RoxyFogConfig.get();
-                    range = settings.apply(range, voxyDistance);
-                    float progress = RoxyWeatherFog.fallbackProgress(rain, thunder);
-                    if (fogMod) progress = RoxyFogModCompat.weatherProgress(partialTick, progress);
-                    range = WEATHER.apply(range, level, tick, settings.automatic ? progress : 0, settings.weatherRollIn, viewDistance);
+                RoxyFogRange range;
+                if (thickDimensionFog) {
+                    range = (!RoxyFogModCompat.nativeTerrainFogAllowed() || RoxyFogConfig.get().terrainEnabled)
+                            ? computeThickDimensionFog(start, end, viewDistance, lodDistance, RoxyFogConfig.get())
+                            : null;
+                } else {
+                    range = fogMod ? RoxyFogRange.extendModified(start, end, viewDistance, lodDistance)
+                            : RoxyFogRange.extend(originalStart, originalEnd, originalShape, start, end, shape, viewDistance, lodDistance);
+                    if (range != null && RoxyFogModCompat.supportedModPresent()) {
+                        float voxyDistance = Math.round(lodDistance / 32.0F) * 32.0F;
+                        var settings = RoxyFogConfig.get();
+                        range = settings.apply(range, voxyDistance);
+                        float progress = RoxyWeatherFog.fallbackProgress(rain, thunder);
+                        if (fogMod) progress = RoxyFogModCompat.weatherProgress(partialTick, progress);
+                        range = WEATHER.apply(range, level, tick, settings.automatic ? progress : 0, settings.weatherRollIn, viewDistance);
+                    }
                 }
                 if (range != null) {
                     FogSetter setter = getFogSetter();
@@ -172,6 +185,29 @@ public final class RoxyVoxyFogPatch {
         if (fogModActive) return false;
         if (thickDimensionFog) return originalStart < 0.0F || originalEnd < 10.0F;
         return originalStart < 0.0F || originalEnd < viewDistance - 0.01F;
+    }
+
+    static RoxyFogRange computeThickDimensionFog(
+            float start,
+            float end,
+            float viewDistance,
+            float lodDistance,
+            RoxyFogConfig.Settings settings
+    ) {
+        if (!Float.isFinite(start) || !Float.isFinite(end)
+                || !Float.isFinite(viewDistance) || !Float.isFinite(lodDistance)
+                || viewDistance <= 0.0F || lodDistance <= 16.0F || end <= start) {
+            return null;
+        }
+        double scale = Math.sqrt(Math.max(1.0, (double) lodDistance / viewDistance));
+        float scaledEnd = (float) (end * scale * 1.5);
+        float netherEnd = Math.min(lodDistance, Math.max(viewDistance * 2.0F, scaledEnd));
+        float configuredStart = settings == null ? 0.0F : settings.computeStart(netherEnd) * 0.35F;
+        float netherStart = Math.max(Math.max(0.0F, start), Math.min(netherEnd * 0.2F, configuredStart));
+        if (!Float.isFinite(netherStart) || !Float.isFinite(netherEnd) || netherEnd - netherStart <= 1.0F) {
+            return null;
+        }
+        return new RoxyFogRange(netherStart, netherEnd);
     }
 
     private static void trace(String result, float baselineStart, float baselineEnd, float eventStart,
@@ -221,6 +257,8 @@ public final class RoxyVoxyFogPatch {
         terrainFogRequested = false;
         extendedFogMode = 0;
         for (int i = 0; i < 4; i++) nativeTerrainFogColour[i] = 0.0F;
+        nativeTerrainFogStart = Float.NaN;
+        nativeTerrainFogEnd = Float.NaN;
         nativeTerrainFogShape = 0;
     }
 
@@ -241,8 +279,8 @@ public final class RoxyVoxyFogPatch {
                     || current.environmentalFog.getBoolean(voxyConfig)) return;
             float lodEnd = current.renderDistance.getFloat(voxyConfig) * 512.0F;
             if (!Float.isFinite(lodEnd) || lodEnd <= 0.0F) return;
-            float start = RoxyFogConfig.get().computeStart(lodEnd);
-            float end = lodEnd;
+            float start = Float.isFinite(nativeTerrainFogStart) ? nativeTerrainFogStart : RoxyFogConfig.get().computeStart(lodEnd);
+            float end = Float.isFinite(nativeTerrainFogEnd) ? nativeTerrainFogEnd : lodEnd;
             if (!Float.isFinite(start) || !Float.isFinite(end) || end <= start) return;
             RoxyFogParameters fog = viewportFogParameters(viewport);
             float red = fog == null ? nativeTerrainFogColour[0] : fog.red();

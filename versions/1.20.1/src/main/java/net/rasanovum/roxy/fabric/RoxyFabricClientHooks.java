@@ -2,14 +2,14 @@ package net.rasanovum.roxy.fabric;
 
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
-import net.rasanovum.roxy.client.RoxySodium05Options;
+import net.rasanovum.roxy.client.RoxySodiumOptions;
 
 public final class RoxyFabricClientHooks {
     private RoxyFabricClientHooks() {
     }
 
     public static void onClientInitialized() {
-        RoxySodium05Options.tryRegisterEmbeddiumListener();
+        RoxySodiumOptions.tryRegisterEmbeddiumListener();
     }
 
     public static void renderWarningBackground(Screen screen, GuiGraphics graphics) {
@@ -17,6 +17,6 @@ public final class RoxyFabricClientHooks {
     }
 
     public static Screen createConfigScreen(Screen parent) {
-        return RoxySodium05Options.createConfigScreen(parent);
+        return RoxySodiumOptions.createConfigScreen(parent);
     }
 }

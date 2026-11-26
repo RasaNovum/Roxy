@@ -120,17 +120,16 @@ public final class RoxyCopycatsCompat {
         if (source == null) return null;
         HostAdapter host = hostAdapter;
         if (host == null) return source;
-        if (!isModLoaded()) return cloneSection(source, host);
         try {
             Object chunk = host.liveChunkForSection(source, sectionX, sectionY, sectionZ);
-            if (chunk == null) return cloneSection(source, host);
+            if (chunk == null) return source;
             return snapshotSection(source, chunk, sectionY);
         } catch (RuntimeException | LinkageError failure) {
             if (!rawFailureLogged) {
                 rawFailureLogged = true;
                 LOGGER.warn("Unable to resolve a live Voxy section for Copycat LoD input", failure);
             }
-            return cloneSection(source, host);
+            return source;
         }
     }
 

@@ -29,6 +29,7 @@ public final class RoxyVoxyRendererReloadCompat {
     private static final long MAX_DEFER_NANOS = 5_000_000_000L;
     private static final int MAX_RETRIES = 4;
     private static final long FAILURE_LOG_INTERVAL_MILLIS = 5000L;
+    private static volatile long quietIntervalNanos = QUIET_INTERVAL_NANOS;
     private static volatile Accessors accessors;
     private static volatile boolean accessorsLookupAttempted;
     private static volatile boolean accessorsFailureLogged;
@@ -60,7 +61,7 @@ public final class RoxyVoxyRendererReloadCompat {
             RoxyCompatLifecycle.onRendererShutdown();
             RoxyVoxyRenderPatch.prepareIrisRendererReload();
             shutdownRenderer.invoke(levelRenderer);
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError | OutOfMemoryError exception) {
             IRIS_RELOAD.remove();
             Throwable cause = RoxyReflection.rootCause(exception);
             if (isFatal(exception)) quarantine(world, levelRenderer, generation);
@@ -82,7 +83,7 @@ public final class RoxyVoxyRendererReloadCompat {
 
         try {
             deferReload(state.levelRenderer);
-        } catch (RuntimeException | LinkageError exception) {
+        } catch (RuntimeException | LinkageError | OutOfMemoryError exception) {
             logFailure("Unable to recreate Voxy after an Iris pipeline reload", exception);
         } finally {
             IRIS_RELOAD.remove();
@@ -158,7 +159,7 @@ public final class RoxyVoxyRendererReloadCompat {
             Object renderer;
             try {
                 renderer = getRenderSystem.invoke(levelRenderer);
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError | OutOfMemoryError exception) {
                 Throwable cause = RoxyReflection.rootCause(exception);
                 if (!isFatal(exception)) throw exception;
                 quarantine(world, levelRenderer, RELOAD_GENERATION.get());
@@ -203,7 +204,7 @@ public final class RoxyVoxyRendererReloadCompat {
                     return true;
                 }
             }
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError | OutOfMemoryError exception) {
             Throwable cause = RoxyReflection.rootCause(exception);
             if (isFatal(exception)) {
                 if (world != null && currentLevelRenderer == levelRenderer) {
@@ -243,19 +244,20 @@ public final class RoxyVoxyRendererReloadCompat {
             long monotonicNow = System.nanoTime();
             long quietNanos = monotonicNow - pending.lastRequestedAtNanos;
             long deferredNanos = monotonicNow - pending.firstRequestedAtNanos;
-            if (quietNanos < QUIET_INTERVAL_NANOS && deferredNanos < MAX_DEFER_NANOS) return;
+            long requiredQuietNanos = quietIntervalNanos;
+            if (quietNanos < requiredQuietNanos && deferredNanos < MAX_DEFER_NANOS) return;
 
             if (!PENDING.compareAndSet(pending, null)) return;
             try {
                 RoxyCompatLifecycle.onRendererShutdown();
                 pending.shutdownRenderer.invoke(expectedLevelRenderer);
                 pending.createRenderer.invoke(expectedLevelRenderer);
-                if (quietNanos >= QUIET_INTERVAL_NANOS) {
+                if (quietNanos >= requiredQuietNanos) {
                     LOGGER.info("Applied deferred Voxy renderer reload after the client render state stabilized");
                 } else {
                     LOGGER.warn("Applied deferred Voxy renderer reload after the maximum stabilization wait elapsed");
                 }
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError | OutOfMemoryError exception) {
                 Throwable cause = RoxyReflection.rootCause(exception);
                 if (isFatal(exception) || pending.attempts + 1 >= MAX_RETRIES) {
                     quarantine(pending, cause);
@@ -264,7 +266,7 @@ public final class RoxyVoxyRendererReloadCompat {
                 try {
                     Object renderer = pending.getRenderSystem.invoke(expectedLevelRenderer);
                     if (renderer == null || renderer == pending.renderer.get()) restorePending(pending);
-                } catch (ReflectiveOperationException | RuntimeException | LinkageError inspectionFailure) {
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError | OutOfMemoryError inspectionFailure) {
                     exception.addSuppressed(inspectionFailure);
                     Throwable inspectionCause = RoxyReflection.rootCause(inspectionFailure);
                     if (isFatal(inspectionFailure)) quarantine(pending, inspectionCause);
@@ -274,7 +276,7 @@ public final class RoxyVoxyRendererReloadCompat {
                     LOGGER.warn("Unable to apply deferred Voxy renderer reload", cause);
                 }
             }
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError | OutOfMemoryError exception) {
             Throwable cause = RoxyReflection.rootCause(exception);
             if (isFatal(exception)) {
                 quarantine(pending, cause);
@@ -367,16 +369,43 @@ public final class RoxyVoxyRendererReloadCompat {
         QUARANTINE.set(new Quarantine(world, levelRenderer, generation));
     }
 
-    private static boolean isFatal(Throwable failure) {
+    static boolean isFatal(Throwable failure) {
         Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (Throwable current = failure; current != null && seen.add(current); current = current.getCause()) {
-            if (current instanceof LinkageError) return true;
+        Throwable current = failure;
+        while (current != null && seen.add(current)) {
+            if (current instanceof LinkageError || current instanceof VirtualMachineError) return true;
             String name = current.getClass().getName();
             if (name.equals("org.spongepowered.asm.mixin.transformer.throwables.MixinTransformerError")
                     || name.equals("org.spongepowered.asm.mixin.transformer.throwables.MixinApplyError")
                     || name.equals("org.spongepowered.asm.mixin.injection.throwables.InjectionError")) return true;
+            current = current instanceof InvocationTargetException invocation
+                    ? invocation.getTargetException()
+                    : current.getCause();
         }
         return false;
+    }
+
+    static boolean isQuarantinedForTest(Object world, Object levelRenderer) {
+        return isQuarantined(world, levelRenderer);
+    }
+
+    static void configureForTest(Method minecraftInstance, Field level, Field levelRenderer, Method allChanged, long quietNanos) {
+        resetForTest();
+        accessors = new Accessors(minecraftInstance, level, levelRenderer, allChanged);
+        accessorsLookupAttempted = true;
+        quietIntervalNanos = quietNanos;
+    }
+
+    static void resetForTest() {
+        IRIS_RELOAD.remove();
+        PENDING.set(null);
+        QUARANTINE.set(null);
+        RELOAD_GENERATION.set(0L);
+        LAST_FAILURE_AT.set(0L);
+        accessors = null;
+        accessorsLookupAttempted = false;
+        accessorsFailureLogged = false;
+        quietIntervalNanos = QUIET_INTERVAL_NANOS;
     }
 
     private static Accessors getAccessors() {

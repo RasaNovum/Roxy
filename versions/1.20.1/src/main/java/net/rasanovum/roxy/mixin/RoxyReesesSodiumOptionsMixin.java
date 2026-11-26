@@ -2,7 +2,7 @@ package net.rasanovum.roxy.mixin;
 
 import me.jellysquid.mods.sodium.client.gui.options.OptionPage;
 import net.minecraft.client.gui.screens.Screen;
-import net.rasanovum.roxy.client.RoxySodium05Options;
+import net.rasanovum.roxy.client.RoxySodiumOptions;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
@@ -22,6 +22,6 @@ public abstract class RoxyReesesSodiumOptionsMixin {
 
     @Inject(method = "<init>", at = @At("RETURN"), remap = false, require = 0)
     private void roxy$appendOptionsPage(Screen prevScreen, List<OptionPage> pages, CallbackInfo ci) {
-        RoxySodium05Options.appendPageIfAbsent(this.pages);
+        RoxySodiumOptions.appendPageIfAbsent(this.pages);
     }
 }

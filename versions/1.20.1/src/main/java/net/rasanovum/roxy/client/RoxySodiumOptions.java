@@ -10,7 +10,7 @@ import me.jellysquid.mods.sodium.client.gui.options.control.CyclingControl;
 import me.jellysquid.mods.sodium.client.gui.options.control.SliderControl;
 import me.jellysquid.mods.sodium.client.gui.options.control.TickBoxControl;
 import me.jellysquid.mods.sodium.client.gui.options.storage.OptionStorage;
-import net.fabricmc.loader.api.FabricLoader;
+import net.rasanovum.rosetta.loaders.Platform;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.rasanovum.roxy.compat.RoxyBetterFogCompat;
@@ -33,21 +33,21 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
-public final class RoxySodium05Options {
+public final class RoxySodiumOptions {
     private static final Logger LOGGER = LoggerFactory.getLogger("Roxy");
     private static volatile boolean embeddiumRegistered;
     private static volatile boolean irisChecked;
     private static volatile Method irisGetInstance;
     private static volatile Method irisIsShaderPackInUse;
 
-    private RoxySodium05Options() {
+    private RoxySodiumOptions() {
     }
 
     public static synchronized void tryRegisterEmbeddiumListener() {
-        if (embeddiumRegistered || !FabricLoader.getInstance().isModLoaded("embeddium")) return;
+        if (embeddiumRegistered || !Platform.INSTANCE.isModLoaded("embeddium")) return;
         embeddiumRegistered = true;
         try {
-            ClassLoader loader = RoxySodium05Options.class.getClassLoader();
+            ClassLoader loader = RoxySodiumOptions.class.getClassLoader();
             Class<?> eventClass = Class.forName("org.embeddedt.embeddium.api.OptionGUIConstructionEvent", false, loader);
             Object bus = eventClass.getField("BUS").get(null);
             Method addPage = eventClass.getMethod("addPage", OptionPage.class);
@@ -75,16 +75,16 @@ public final class RoxySodium05Options {
     }
 
     public static Screen createConfigScreen(Screen parent) {
-        if (FabricLoader.getInstance().isModLoaded("embeddium")) {
+        if (Platform.INSTANCE.isModLoaded("embeddium")) {
             try {
-                ClassLoader loader = RoxySodium05Options.class.getClassLoader();
+                ClassLoader loader = RoxySodiumOptions.class.getClassLoader();
                 Class<?> screenClass = Class.forName("org.embeddedt.embeddium.gui.EmbeddiumVideoOptionsScreen", false, loader);
                 Constructor<?> ctor = screenClass.getConstructor(Screen.class, List.class);
                 return (Screen) ctor.newInstance(parent, List.of(createPage()));
             } catch (Throwable ignored) {
             }
         }
-        if (FabricLoader.getInstance().isModLoaded("sodium")) {
+        if (Platform.INSTANCE.isModLoaded("sodium")) {
             return SodiumOptionsGUI.createScreen(parent);
         }
         return parent;
@@ -275,10 +275,10 @@ public final class RoxySodium05Options {
 
     private static boolean shadersActive() {
         if (!irisChecked) {
-            synchronized (RoxySodium05Options.class) {
+            synchronized (RoxySodiumOptions.class) {
                 if (!irisChecked) {
                     try {
-                        Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi", false, RoxySodium05Options.class.getClassLoader());
+                        Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi", false, RoxySodiumOptions.class.getClassLoader());
                         irisGetInstance = api.getMethod("getInstance");
                         irisIsShaderPackInUse = api.getMethod("isShaderPackInUse");
                     } catch (ClassNotFoundException ignored) {
@@ -358,7 +358,7 @@ public final class RoxySodium05Options {
 
         private static VoxyStorage create() {
             try {
-                Class<?> type = Class.forName("me.cortex.voxy.client.config.VoxyConfig", false, RoxySodium05Options.class.getClassLoader());
+                Class<?> type = Class.forName("me.cortex.voxy.client.config.VoxyConfig", false, RoxySodiumOptions.class.getClassLoader());
                 return new VoxyStorage(type.getField("CONFIG").get(null));
             } catch (ReflectiveOperationException | LinkageError | RuntimeException exception) {
                 return null;
@@ -367,7 +367,7 @@ public final class RoxySodium05Options {
 
         private static boolean enabledForFog() {
             try {
-                ClassLoader loader = RoxySodium05Options.class.getClassLoader();
+                ClassLoader loader = RoxySodiumOptions.class.getClassLoader();
                 Class<?> configType = Class.forName("me.cortex.voxy.client.config.VoxyConfig", false, loader);
                 Object config = configType.getField("CONFIG").get(null);
                 if (!configType.getField("enabled").getBoolean(config)) return false;

@@ -36,6 +36,9 @@ dependencies {
     compileOnly("org.joml:joml:1.10.5")
     compileOnly("org.lwjgl:lwjgl:3.3.1")
     compileOnly("org.lwjgl:lwjgl-opengl:3.3.1")
+    testRuntimeOnly("org.joml:joml:1.10.5")
+    testRuntimeOnly("org.lwjgl:lwjgl:3.3.1")
+    testRuntimeOnly("org.lwjgl:lwjgl-opengl:3.3.1")
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.11.4")
 }
