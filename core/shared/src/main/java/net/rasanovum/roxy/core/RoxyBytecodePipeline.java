@@ -162,7 +162,8 @@ public final class RoxyBytecodePipeline {
         if (profile.requiresJava17Lowering()) {
             patched = lowerClassVersion(patched, profile.targetClassFileVersion());
         }
-        if (mojmapClassName.equals(VOXY_COMMON) || mojmapClassName.equals(VOXY_SERIALIZATION)) {
+        if (profile.loaderKind() == RoxyTargetProfile.LoaderKind.FABRIC
+                && (mojmapClassName.equals(VOXY_COMMON) || mojmapClassName.equals(VOXY_SERIALIZATION))) {
             patched = patchVoxyModContainerLookup(patched);
         }
         if (isLegacyTargetVersion()) {
@@ -193,7 +194,7 @@ public final class RoxyBytecodePipeline {
 
     private boolean isLegacyTargetVersion() {
         String version = profile.minecraftVersion();
-        return "1.20.1".equals(version) || "1.21.1".equals(version);
+        return "1.19.2".equals(version) || "1.20.1".equals(version) || "1.21.1".equals(version);
     }
 
     public static ClassWriter newClassWriter(ClassReader reader, int flags) {

@@ -59,12 +59,20 @@ public final class RoxyMappings {
     }
 
     public static RoxyMappings loadFabric(String minecraftVersion) throws IOException {
-        return loadFabric(minecraftVersion, null);
+        return load(minecraftVersion, "fabric", null);
     }
 
     public static RoxyMappings loadFabric(String minecraftVersion, ClassLoader preferredLoader) throws IOException {
-        String mapResource = "roxy/mappings/runtime-" + minecraftVersion + "-fabric.map";
-        String hierarchyResource = "roxy/mappings/hierarchy-" + minecraftVersion + "-fabric.txt";
+        return load(minecraftVersion, "fabric", preferredLoader);
+    }
+
+    public static RoxyMappings load(String minecraftVersion, String loaderName) throws IOException {
+        return load(minecraftVersion, loaderName, null);
+    }
+
+    public static RoxyMappings load(String minecraftVersion, String loaderName, ClassLoader preferredLoader) throws IOException {
+        String mapResource = "roxy/mappings/runtime-" + minecraftVersion + "-" + loaderName + ".map";
+        String hierarchyResource = "roxy/mappings/hierarchy-" + minecraftVersion + "-" + loaderName + ".txt";
         Map<String, List<String>> namedHierarchy = Map.of();
         InputStream hierarchyStream = openResource(hierarchyResource, preferredLoader);
         if (hierarchyStream != null) {

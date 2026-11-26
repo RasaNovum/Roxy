@@ -53,6 +53,50 @@ public record RoxyTargetProfile(
         );
     }
 
+    public static RoxyTargetProfile neoforge1211() {
+        return new RoxyTargetProfile(
+                "1.21.1",
+                LoaderKind.NEOFORGE,
+                65,
+                SodiumApi.SODIUM_0_8,
+                IrisApi.IRIS_1_8,
+                RuntimeNamespace.MOJMAP
+        );
+    }
+
+    public static RoxyTargetProfile neoforge12111() {
+        return new RoxyTargetProfile(
+                "1.21.11",
+                LoaderKind.NEOFORGE,
+                65,
+                SodiumApi.SODIUM_0_8,
+                IrisApi.IRIS_1_8,
+                RuntimeNamespace.MOJMAP
+        );
+    }
+
+    public static RoxyTargetProfile forge1201() {
+        return new RoxyTargetProfile(
+                "1.20.1",
+                LoaderKind.FORGE,
+                61,
+                SodiumApi.SODIUM_0_5,
+                IrisApi.IRIS_1_7,
+                RuntimeNamespace.SRG
+        );
+    }
+
+    public static RoxyTargetProfile forge1192() {
+        return new RoxyTargetProfile(
+                "1.19.2",
+                LoaderKind.FORGE,
+                61,
+                SodiumApi.SODIUM_0_5,
+                IrisApi.IRIS_1_7,
+                RuntimeNamespace.SRG
+        );
+    }
+
     private static RuntimeNamespace parseFabricNamespace(String name) {
         return "named".equals(name) ? RuntimeNamespace.NAMED : RuntimeNamespace.INTERMEDIARY;
     }
@@ -63,5 +107,10 @@ public record RoxyTargetProfile(
 
     public boolean outputsIntermediary() {
         return runtimeNamespace == RuntimeNamespace.INTERMEDIARY;
+    }
+
+    public boolean requiresRuntimeRemap() {
+        return runtimeNamespace == RuntimeNamespace.INTERMEDIARY
+                || runtimeNamespace == RuntimeNamespace.SRG;
     }
 }

@@ -173,7 +173,7 @@ public final class RoxyVoxyPatcher {
                 output.closeEntry();
             }
             if (!hasPackMcmeta && written.add("pack.mcmeta")) {
-                int packFormat = "1.20.1".equals(request.profile().minecraftVersion()) ? 15 : 34;
+                int packFormat = packFormatFor(request.profile().minecraftVersion());
                 String packMcmeta = "{\"pack\":{\"pack_format\":" + packFormat + ",\"description\":\"Voxy\"}}";
                 output.putNextEntry(new ZipEntry("pack.mcmeta"));
                 output.write(packMcmeta.getBytes(StandardCharsets.UTF_8));
@@ -224,7 +224,11 @@ public final class RoxyVoxyPatcher {
                 continue;
             }
             String mixin = element.getAsString();
-            if (mixin.startsWith("chunky.") && !request.chunkyLoaded()) continue;
+            if (mixin.startsWith("chunky.")
+                    && (!request.chunkyLoaded()
+                            || request.profile().loaderKind() != RoxyTargetProfile.LoaderKind.FABRIC)) {
+                continue;
+            }
             filtered.add(element);
         }
         config.add("mixins", filtered);
@@ -241,7 +245,8 @@ public final class RoxyVoxyPatcher {
 
     private static boolean shouldExcludeClientMixin(String mixin, PatchRequest request) {
         if (ALWAYS_EXCLUDED_CLIENT_MIXINS.contains(mixin)) return true;
-        if ("1.20.1".equals(request.profile().minecraftVersion())
+        String version = request.profile().minecraftVersion();
+        if (("1.20.1".equals(version) || "1.19.2".equals(version))
                 && MC_1_20_1_EXCLUDED_CLIENT_MIXINS.contains(mixin)) {
             return true;
         }
@@ -252,6 +257,16 @@ public final class RoxyVoxyPatcher {
         if (mixin.startsWith("nvidium.") && !request.nvidiumLoaded()) return true;
         if (mixin.startsWith("flashback.") && !request.flashbackLoaded()) return true;
         return false;
+    }
+
+    private static int packFormatFor(String minecraftVersion) {
+        if (minecraftVersion == null) return 34;
+        return switch (minecraftVersion) {
+            case "1.19.2" -> 9;
+            case "1.20.1" -> 15;
+            case "1.21.1" -> 34;
+            default -> 34;
+        };
     }
 
     private static List<Path> extractFilteredLibraries(PatchRequest request, Path libDir) throws IOException {

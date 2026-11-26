@@ -16,14 +16,14 @@ You **require** an original [Voxy `0.2.16-beta+1.21.11` JAR](https://modrinth.co
 
 ### Fabric 1.21.1
 - Minecraft `1.21.1` (Java 21)
-- Fabric Loader `>=0.16.0`
+- Fabric Loader `>=0.19.2`
 - Fabric API (`0.115+` / `0.116+`)
 - Sodium `0.8.12+`
 - Voxy `0.2.16-beta+1.21.11` (placed in `mods/roxy/`, **not** `mods/`)
 
 ### Fabric 1.20.1
 - Minecraft `1.20.1` (Java 17)
-- Fabric Loader `>=0.16.0`
+- Fabric Loader `>=0.19.2`
 - Fabric API (`0.92+`)
 - Sodium `0.5.8+` (`0.5.13` recommended) or Embeddium `0.3.31`
 - Voxy `0.2.16-beta+1.21.11` (placed in `mods/roxy/`, **not** `mods/`)
@@ -59,12 +59,12 @@ Because Fabric Loader validates every JAR in top-level `mods/` before any mod co
 
 Roxy supports the following ecosystem mods:
 
-- Sodium (`0.8.12` on 1.21.1; `0.5.13` & Embeddium `0.3.31` on 1.20.1) + Reese's Sodium Options & ModMenu
+- Sodium (`0.8.12` on 1.21.1; `0.5.13` & Embeddium `0.3.31` on 1.20.1) + Reese's Sodium Options
 - Iris Shaders (`1.8.13+` on 1.21.1; `1.7.6` on 1.20.1)
 - Indium (`1.20.1` alongside Sodium `0.5.13`)
 - Fog & BetterFog
-- Create (`0.5.1-f/j` & `6.0.x` static belt LOD support) + Colorwheel
-- Voxy Worldgen v2 / Voxygen
+- Create (`0.5.1-f/j` & `6.0.x` static belt & contraption LOD support) + Create: Copycats+ & Colorwheel
+- Voxy Worldgen v2 / Voxygen & Voxy SeedGen
 - Chunky & Chunksmith
 - Nvidium
 - C2ME
