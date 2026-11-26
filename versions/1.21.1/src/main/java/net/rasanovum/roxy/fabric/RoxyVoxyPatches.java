@@ -1,6 +1,8 @@
 package net.rasanovum.roxy.fabric;
 
 import net.rasanovum.roxy.core.RoxyBytecodePipeline;
+import net.rasanovum.roxy.core.RoxyInstanceLockPatch;
+import net.rasanovum.roxy.core.RoxyVoxyNodePatches;
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -103,6 +105,7 @@ public final class RoxyVoxyPatches {
         builder.addGlobalMojmapPatch(RoxyVoxyPatches::patchVoxyJomlMemoryAccess);
 
         builder.addClassPatch("me/cortex/voxy/common/world/other/Mapper", RoxyVoxyPatches::patchVoxyMissingStates);
+        builder.addClassPatch("me/cortex/voxy/commonImpl/VoxyInstance", RoxyInstanceLockPatch::patch);
         builder.addClassPatch(VOXY_MODEL_FACTORY, RoxyVoxyPatches::patchVoxyTextureTintUpload);
         builder.addClassPatch("me/cortex/voxy/client/core/NormalRenderPipeline", RoxyVoxyPatches::patchVoxyNormalFog);
         builder.addClassPatch(VOXY_MDIC_SECTION_RENDERER, RoxyVoxyPatches::patchVoxyTerrainFogUpload);
@@ -130,7 +133,7 @@ public final class RoxyVoxyPatches {
         builder.addClassPatch(VOXY_CONFIG_MENU, RoxyVoxyPatches::patchVoxyConfigMenu);
         builder.addClassPatch("me/cortex/voxy/client/DebugEntries", RoxyVoxyPatches::patchVoxyDebugEntries);
 
-        RoxyVoxyNodePatches.register(builder);
+        RoxyVoxyNodePatches.register(builder, true);
     }
 
     private static byte[] patchVoxyJomlMemoryAccess(byte[] input) {
@@ -1267,7 +1270,7 @@ public final class RoxyVoxyPatches {
                         + "Ljava/util/function/IntSupplier;"
                         + "Ljava/util/function/Supplier;"
                         + "[Ljava/lang/String;)Z";
-        ClassWriter writer = new ClassWriter(reader, 0);
+        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
         reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
             @Override
             public MethodVisitor visitMethod(int access, String name, String descriptor,
@@ -1280,7 +1283,14 @@ public final class RoxyVoxyPatches {
                                 && owner.equals(IRIS_GL_SAMPLER)
                                 && fieldName.equals("MIPPED_NEAREST_NEAREST")
                                 && fieldDescriptor.equals("L" + IRIS_GL_SAMPLER + ";")) {
-                            super.visitFieldInsn(opcode, owner, "MIPPED_NEAREST", fieldDescriptor);
+                            super.visitMethodInsn(
+                                    Opcodes.INVOKESTATIC,
+                                    IRIS_SAMPLER_COMPAT,
+                                    "mippedNearest",
+                                    "()Ljava/lang/Object;",
+                                    false
+                            );
+                            super.visitTypeInsn(Opcodes.CHECKCAST, IRIS_GL_SAMPLER);
                             return;
                         }
                         super.visitFieldInsn(opcode, owner, fieldName, fieldDescriptor);
@@ -1444,6 +1454,11 @@ public final class RoxyVoxyPatches {
                         "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", false);
                 method.visitTypeInsn(Opcodes.CHECKCAST, BAKED_MODEL);
                 method.visitVarInsn(Opcodes.ASTORE, 3);
+                Label modelPresent = new Label();
+                method.visitVarInsn(Opcodes.ALOAD, 3);
+                method.visitJumpInsn(Opcodes.IFNONNULL, modelPresent);
+                method.visitInsn(Opcodes.RETURN);
+                method.visitLabel(modelPresent);
 
                 method.visitVarInsn(Opcodes.ALOAD, 1);
                 method.visitVarInsn(Opcodes.ALOAD, 2);
@@ -1486,6 +1501,12 @@ public final class RoxyVoxyPatches {
                 method.visitVarInsn(Opcodes.ALOAD, 5);
                 method.visitMethodInsn(Opcodes.INVOKEINTERFACE, BAKED_MODEL, "getQuads",
                         "(L" + BLOCK_STATE + ";L" + DIRECTION + ";L" + RANDOM_SOURCE + ";)" + quadList, true);
+                method.visitInsn(Opcodes.DUP);
+                Label quadsNonNull = new Label();
+                method.visitJumpInsn(Opcodes.IFNONNULL, quadsNonNull);
+                method.visitInsn(Opcodes.POP);
+                method.visitJumpInsn(Opcodes.GOTO, quadDone);
+                method.visitLabel(quadsNonNull);
                 method.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/List", "iterator", "()Ljava/util/Iterator;", true);
                 method.visitVarInsn(Opcodes.ASTORE, 8);
 

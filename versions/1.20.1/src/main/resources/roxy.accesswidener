@@ -1,6 +1,5 @@
 accessWidener	v2	named
 accessible	class	net/minecraft/client/multiplayer/ClientChunkCache$Storage
-accessible	class	com/mojang/blaze3d/platform/GlDebug$LogEntry
 accessible	class	net/minecraft/world/level/chunk/PalettedContainer$Data
 accessible	field	net/minecraft/client/multiplayer/ClientLevel	levelRenderer	Lnet/minecraft/client/renderer/LevelRenderer;
 accessible	field	net/minecraft/client/color/block/BlockColors	blockColors	Lnet/minecraft/core/IdMapper;

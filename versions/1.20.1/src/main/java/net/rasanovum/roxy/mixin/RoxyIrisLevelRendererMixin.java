@@ -27,6 +27,7 @@ public abstract class RoxyIrisLevelRendererMixin {
             Matrix4f projectionMatrix,
             CallbackInfo callbackInfo
     ) {
+        if (camera == null || poseStack == null) return;
         Vec3 pos = camera.getPosition();
         RoxyIrisViewportCompat.capture(this, pos.x, pos.y, pos.z, poseStack.last().pose(), projectionMatrix);
     }

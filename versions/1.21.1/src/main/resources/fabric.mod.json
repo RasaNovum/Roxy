@@ -32,13 +32,17 @@
   ],
   "accessWidener": "roxy.accesswidener",
   "depends": {
-    "fabricloader": ">=0.16.0",
+    "fabricloader": ">=0.19.2",
     "minecraft": "1.21.1",
     "java": ">=21",
-    "fabric-api": "*"
+    "fabric-api": "*",
+    "rosetta_library": ">=0.2.0"
   },
   "suggests": {
     "sodium": ">=0.8.12",
     "modmenu": "*"
+  },
+  "breaks": {
+    "sodium": "<0.8.12"
   }
 }

@@ -17,7 +17,7 @@ plugins {
 }
 
 group = "net.rasanovum"
-version = "0.5.0-fabric-0"
+version = "0.5.0-fabric-rc-5"
 
 prism {
     metadata {
@@ -31,13 +31,15 @@ prism {
     modrinthMaven()
     maven("Fabric", "https://maven.fabricmc.net/")
     maven("Terraformers", "https://maven.terraformersmc.com/releases/")
+    maven("Rosetta", "https://raw.githubusercontent.com/Rasa-Novum/Rosetta_Library/maven/")
 
     version("1.21.1") {
         javaVersion = 21
         fabric {
-            loaderVersion = "0.16.14"
+            loaderVersion = "0.19.2"
             fabricApi("0.116.18+1.21.1")
             dependencies {
+                modImplementation("net.rasanovum.rosetta:rosetta-1.21.1-fabric:0.2.0")
                 modCompileOnly("maven.modrinth:sodium:mc1.21.1-0.8.12-fabric")
                 modRuntimeOnly("maven.modrinth:sodium:mc1.21.1-0.8.12-fabric")
                 modCompileOnly("com.terraformersmc:modmenu:11.0.3")
@@ -64,9 +66,10 @@ prism {
     version("1.20.1") {
         javaVersion = 17
         fabric {
-            loaderVersion = "0.16.14"
+            loaderVersion = "0.19.2"
             fabricApi("0.92.11+1.20.1")
             dependencies {
+                modImplementation("net.rasanovum.rosetta:rosetta-1.20.1-fabric:0.2.0")
                 modCompileOnly("maven.modrinth:sodium:mc1.20.1-0.5.13-fabric")
                 modRuntimeOnly("maven.modrinth:sodium:mc1.20.1-0.5.13-fabric")
                 modCompileOnly("com.terraformersmc:modmenu:7.2.2")
@@ -133,6 +136,11 @@ fun Project.configureFabricRoxyTarget(mcVersion: String) {
             add("implementation", project(":core"))
             add("testImplementation", "org.junit.jupiter:junit-jupiter:5.11.4")
             add("testRuntimeOnly", "org.junit.platform:junit-platform-launcher:1.11.4")
+        }
+        plugins.withId("fabric-loom") {
+            dependencies {
+                add("include", "net.rasanovum.rosetta:rosetta-$mcVersion-fabric:0.2.0")
+            }
         }
 
         tasks.withType<Test>().configureEach {
@@ -309,9 +317,26 @@ fun Project.configureFabricRoxyTarget(mcVersion: String) {
             }
         }
 
+        val sharedFabricJava = rootProject.file("core/fabric/src/main/java")
+        val sharedFabricResources = rootProject.file("core/fabric/src/main/resources")
+        extensions.getByType<SourceSetContainer>().named("main") {
+            java.srcDir(sharedFabricJava)
+            resources.srcDir(sharedFabricResources)
+        }
+
+        val packFormat = when (mcVersion) {
+            "1.20.1" -> 15
+            "1.21.1" -> 34
+            else -> error("Unsupported resource-pack format for $mcVersion")
+        }
+
         tasks.named<ProcessResources>("processResources") {
             dependsOn(generateRuntimeMappings, generateClassHierarchy)
             from(generatedDir)
+            inputs.property("rosettaPackFormat", packFormat)
+            filesMatching("pack.mcmeta") {
+                expand("pack_format" to packFormat)
+            }
         }
 
         tasks.named<Jar>("jar") {

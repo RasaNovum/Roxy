@@ -13,6 +13,7 @@ import me.jellysquid.mods.sodium.client.gui.options.storage.OptionStorage;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.rasanovum.roxy.compat.RoxyBetterFogCompat;
 import net.rasanovum.roxy.compat.RoxyFogModCompat;
 import net.rasanovum.roxy.fog.RoxyFogConfig;
 import net.rasanovum.roxy.fog.RoxyVoxyFogPatch;
@@ -35,6 +36,9 @@ import java.util.function.Function;
 public final class RoxySodium05Options {
     private static final Logger LOGGER = LoggerFactory.getLogger("Roxy");
     private static volatile boolean embeddiumRegistered;
+    private static volatile boolean irisChecked;
+    private static volatile Method irisGetInstance;
+    private static volatile Method irisIsShaderPackInUse;
 
     private RoxySodium05Options() {
     }
@@ -143,7 +147,7 @@ public final class RoxySodium05Options {
                             if (key.equals("subDivisionSize")) data.set(key, Float.valueOf(value.floatValue()));
                             else data.set(key, value);
                         },
-                        data -> ((Number) data.get(key)).intValue()
+                        data -> clampStep(((Number) data.get(key)).intValue(), min, max, step)
                 )
                 .setControl(option -> new SliderControl(option, min, max, step, ControlValueFormatter.number()))
                 .setEnabled(true)
@@ -156,11 +160,17 @@ public final class RoxySodium05Options {
                 .setTooltip(Component.translatable("roxy.options.sectionRenderDistance.tooltip"))
                 .setBinding(
                         (data, value) -> data.set("sectionRenderDistance", value / 32.0F),
-                        data -> Math.round(((Number) data.get("sectionRenderDistance")).floatValue() * 32)
+                        data -> clampStep(Math.round(((Number) data.get("sectionRenderDistance")).floatValue() * 32), 20, 2048, 2)
                 )
                 .setControl(option -> new SliderControl(option, 20, 2048, 2, ControlValueFormatter.number()))
                 .setEnabled(true)
                 .build();
+    }
+
+    private static int clampStep(int value, int min, int max, int step) {
+        int clamped = Math.max(min, Math.min(max, value));
+        if (step <= 1) return clamped;
+        return min + ((clamped - min) / step) * step;
     }
 
     private static OptionImpl<VoxyData, SsaoMode> voxyEnum(VoxyStorage storage, String key) {
@@ -190,9 +200,9 @@ public final class RoxySodium05Options {
     private static OptionGroup terrainFogGroup(TerrainFogStorage storage, boolean voxyAvailable) {
         boolean available = terrainFogAvailable(voxyAvailable);
         OptionGroup.Builder group = OptionGroup.createBuilder();
-        group.add(booleanOption("roxy.fog.terrain_enabled", Component.translatable("roxy.fog.terrain_enabled.tooltip"), storage,
+        group.add(booleanOption("roxy.fog.terrain_enabled", terrainFogTooltip("terrain_enabled.tooltip"), storage,
                 (data, value) -> data.enabled = value, data -> data.enabled, available));
-        group.add(integerOption("roxy.fog.start", Component.translatable("roxy.fog.start.tooltip"), storage, 0, 511, 1,
+        group.add(integerOption("roxy.fog.start", terrainFogTooltip("start.tooltip"), storage, 0, 511, 1,
                 ControlValueFormatter.translateVariable("roxy.fog.chunks"),
                 (data, value) -> data.startChunks = value, data -> data.startChunks, available));
         return group.build();
@@ -238,27 +248,54 @@ public final class RoxySodium05Options {
 
     private static Component fogTooltip(String key) {
         Component description = Component.translatable("roxy.fog." + key);
+        if (RoxyBetterFogCompat.available()) {
+            return Component.translatable("roxy.fog.betterfog_settings").copy().append("\n\n").append(description);
+        }
         return RoxyFogModCompat.supportedModPresent() ? description
                 : Component.translatable("roxy.fog.requires_mod").copy().append("\n\n").append(description);
     }
 
+    private static Component terrainFogTooltip(String key) {
+        Component description = Component.translatable("roxy.fog." + key);
+        if (RoxyBetterFogCompat.available()) {
+            return Component.translatable("roxy.fog.betterfog_settings").copy().append("\n\n").append(description);
+        }
+        return description;
+    }
+
     private static boolean fogAvailable(boolean voxyAvailable) {
-        if (!RoxyFogModCompat.supportedModPresent() || shadersActive()) return false;
+        if (RoxyBetterFogCompat.available() || !RoxyFogModCompat.supportedModPresent() || shadersActive()) return false;
         return RoxyVoxyFogPatch.optionsEnabled() && (!voxyAvailable || VoxyStorage.enabledForFog());
     }
 
     private static boolean terrainFogAvailable(boolean voxyAvailable) {
-        if (RoxyFogModCompat.supportedModPresent() || shadersActive()) return false;
+        if (RoxyBetterFogCompat.available() || !RoxyFogModCompat.nativeTerrainFogAllowed() || shadersActive()) return false;
         return RoxyVoxyFogPatch.optionsEnabled() && voxyAvailable && VoxyStorage.enabledForFog();
     }
 
     private static boolean shadersActive() {
+        if (!irisChecked) {
+            synchronized (RoxySodium05Options.class) {
+                if (!irisChecked) {
+                    try {
+                        Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi", false, RoxySodium05Options.class.getClassLoader());
+                        irisGetInstance = api.getMethod("getInstance");
+                        irisIsShaderPackInUse = api.getMethod("isShaderPackInUse");
+                    } catch (ClassNotFoundException ignored) {
+                    } catch (ReflectiveOperationException | LinkageError exception) {
+                        irisChecked = true;
+                        return true;
+                    }
+                    irisChecked = true;
+                }
+            }
+        }
+        Method getInstance = irisGetInstance;
+        Method isInUse = irisIsShaderPackInUse;
+        if (getInstance == null || isInUse == null) return false;
         try {
-            Class<?> api = Class.forName("net.irisshaders.iris.api.v0.IrisApi", false, RoxySodium05Options.class.getClassLoader());
-            Object instance = api.getMethod("getInstance").invoke(null);
-            return Boolean.TRUE.equals(api.getMethod("isShaderPackInUse").invoke(instance));
-        } catch (ClassNotFoundException exception) {
-            return false;
+            Object instance = getInstance.invoke(null);
+            return Boolean.TRUE.equals(isInUse.invoke(instance));
         } catch (ReflectiveOperationException | LinkageError exception) {
             return true;
         }
@@ -304,6 +341,7 @@ public final class RoxySodium05Options {
         private final Object config;
         private final Map<String, Object> initial = new LinkedHashMap<>();
         private final Map<String, Object> values = new LinkedHashMap<>();
+        private final VoxyData data = new VoxyData(values);
         private final List<String> fields = List.of(
                 "enabled", "enableRendering", "ingestEnabled", "sectionRenderDistance",
                 "serviceThreads", "subDivisionSize", "dontUseSodiumBuilderThreads", "ssaoMode"
@@ -342,7 +380,7 @@ public final class RoxySodium05Options {
 
         @Override
         public VoxyData getData() {
-            return new VoxyData(values);
+            return data;
         }
 
         @Override
@@ -382,6 +420,8 @@ public final class RoxySodium05Options {
             settings.automatic = data.automatic;
             settings.start = data.startChunks * 16;
             settings.weatherRollIn = data.weatherRollIn;
+            settings.normalize();
+            data.set(settings);
             RoxyFogConfig.save();
         }
     }
@@ -425,6 +465,10 @@ public final class RoxySodium05Options {
         private int weatherRollIn;
 
         private FogData(RoxyFogConfig.Settings settings) {
+            set(settings);
+        }
+
+        private void set(RoxyFogConfig.Settings settings) {
             automatic = settings.automatic;
             startChunks = settings.start / 16;
             weatherRollIn = settings.weatherRollIn;

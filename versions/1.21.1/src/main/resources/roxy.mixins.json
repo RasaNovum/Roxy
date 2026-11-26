@@ -14,6 +14,7 @@
     "RoxyShaderResourceMixin",
     "RoxySoftwareRasterizerMixin",
     "RoxyMinecraftLevelMixin",
+    "RoxyCopycatsBlockEntityPacketMixin",
     "RoxyIrisReloadMixin",
     "RoxyIrisRenderTargetMixin",
     "RoxyIrisLevelRendererMixin",

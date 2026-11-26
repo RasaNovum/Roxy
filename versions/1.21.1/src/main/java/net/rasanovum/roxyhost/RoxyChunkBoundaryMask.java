@@ -10,6 +10,9 @@ import net.minecraft.core.SectionPos;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
@@ -19,6 +22,7 @@ public final class RoxyChunkBoundaryMask {
     private static final String NVIDIUM_RENDERER_GETTER = "me.cortex.nvidium.sodiumCompat.INvidiumWorldRendererGetter";
     private static final String NVIDIUM_WORLD_RENDERER = "me.cortex.nvidium.NvidiumWorldRenderer";
     private static final String NVIDIUM_SECTION_MANAGER = "me.cortex.nvidium.managers.SectionManager";
+    private static final Object ACEDIUM_LOCK = new Object();
 
     private static volatile Field managerField;
     private static volatile boolean acediumChecked;
@@ -38,11 +42,11 @@ public final class RoxyChunkBoundaryMask {
     private final LongOpenHashSet removals;
     private final LongOpenHashSet visible = new LongOpenHashSet();
     private final LongArrayList obsolete = new LongArrayList();
-    private final Method addPosition;
-    private final Method removePosition;
+    private final MethodHandle addPosition;
+    private final MethodHandle removePosition;
     private final float clearDepth;
     private Field depthBuffer;
-    private Method clearBuffer;
+    private MethodHandle clearBuffer;
 
     public RoxyChunkBoundaryMask(Object renderer) {
         this.renderer = renderer;
@@ -51,10 +55,15 @@ public final class RoxyChunkBoundaryMask {
             positions = (Long2IntOpenHashMap) field(type, "chunk2idx").get(renderer);
             additions = (LongOpenHashSet) field(type, "addQueue").get(renderer);
             removals = (LongOpenHashSet) field(type, "remQueue").get(renderer);
-            addPosition = type.getDeclaredMethod("_addPos", long.class);
-            removePosition = type.getDeclaredMethod("_remPos", long.class);
-            addPosition.setAccessible(true);
-            removePosition.setAccessible(true);
+            MethodHandles.Lookup lookup = MethodHandles.lookup();
+            Method addMethod = type.getDeclaredMethod("_addPos", long.class);
+            Method removeMethod = type.getDeclaredMethod("_remPos", long.class);
+            addMethod.setAccessible(true);
+            removeMethod.setAccessible(true);
+            addPosition = lookup.unreflect(addMethod)
+                    .asType(MethodType.methodType(void.class, Object.class, long.class));
+            removePosition = lookup.unreflect(removeMethod)
+                    .asType(MethodType.methodType(void.class, Object.class, long.class));
             Object properties = field(type, "properties").get(renderer);
             clearDepth = (float) properties.getClass().getMethod("inverseClearDepth").invoke(properties);
         } catch (ReflectiveOperationException exception) {
@@ -64,16 +73,22 @@ public final class RoxyChunkBoundaryMask {
 
     public void sync(Object viewport) {
         try {
-            if (managerField == null) managerField = field(SodiumWorldRenderer.class, "renderSectionManager");
+            Field field = managerField;
+            if (field == null) {
+                field = field(SodiumWorldRenderer.class, "renderSectionManager");
+                managerField = field;
+            }
             SodiumWorldRenderer sodium = SodiumWorldRenderer.instanceNullable();
-            RenderSectionManager manager = sodium == null ? null : (RenderSectionManager) managerField.get(sodium);
+            RenderSectionManager manager = sodium == null ? null : (RenderSectionManager) field.get(sodium);
             syncFromManager(manager, viewport);
-        } catch (ReflectiveOperationException exception) {
+        } catch (Error error) {
+            throw error;
+        } catch (Throwable exception) {
             throw new IllegalStateException("Unable to synchronize Voxy's visible chunk boundary", exception);
         }
     }
 
-    void syncFromManager(Object manager, Object viewport) throws ReflectiveOperationException {
+    void syncFromManager(Object manager, Object viewport) throws Throwable {
         visible.clear();
         if (manager != null && !collectAcediumVisible(manager) && manager instanceof RenderSectionManager sodiumManager) {
             collectSodiumVisible(sodiumManager);
@@ -137,34 +152,41 @@ public final class RoxyChunkBoundaryMask {
 
     private static boolean ensureAcediumHandles(ClassLoader loader) {
         if (acediumChecked) return acediumAvailable;
-        acediumChecked = true;
-        try {
-            Class<?> nvidiumClass = Class.forName(NVIDIUM_CLASS, false, loader);
-            Class<?> getterClass = Class.forName(NVIDIUM_RENDERER_GETTER, false, loader);
-            Class<?> worldRendererClass = Class.forName(NVIDIUM_WORLD_RENDERER, false, loader);
-            Class<?> sectionManagerClass = Class.forName(NVIDIUM_SECTION_MANAGER, false, loader);
-            acediumEnabledField = field(nvidiumClass, "IS_ENABLED");
-            acediumGetterClass = getterClass;
-            acediumGetRenderer = getterClass.getMethod("getRenderer");
-            acediumGetRenderer.setAccessible(true);
-            acediumGetSectionManager = worldRendererClass.getMethod("getSectionManager");
-            acediumGetSectionManager.setAccessible(true);
-            acediumSection2IdField = field(sectionManagerClass, "section2id");
-            acediumHiddenSectionsField = optionalField(sectionManagerClass, "hiddenSectionKeys");
-            acediumAvailable = true;
-        } catch (ClassNotFoundException ignored) {
-            acediumAvailable = false;
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException exception) {
-            acediumAvailable = false;
-            if (!acediumFailureLogged) {
-                acediumFailureLogged = true;
-                LOGGER.warn("Roxy: unable to initialize Acedium chunk boundary bridge; falling back to Sodium render lists", exception);
+        synchronized (ACEDIUM_LOCK) {
+            if (acediumChecked) return acediumAvailable;
+            boolean available = false;
+            try {
+                Class<?> nvidiumClass = Class.forName(NVIDIUM_CLASS, false, loader);
+                Class<?> getterClass = Class.forName(NVIDIUM_RENDERER_GETTER, false, loader);
+                Class<?> worldRendererClass = Class.forName(NVIDIUM_WORLD_RENDERER, false, loader);
+                Class<?> sectionManagerClass = Class.forName(NVIDIUM_SECTION_MANAGER, false, loader);
+                acediumEnabledField = field(nvidiumClass, "IS_ENABLED");
+                acediumGetterClass = getterClass;
+                Method getRenderer = getterClass.getMethod("getRenderer");
+                getRenderer.setAccessible(true);
+                acediumGetRenderer = getRenderer;
+                Method getSectionManager = worldRendererClass.getMethod("getSectionManager");
+                getSectionManager.setAccessible(true);
+                acediumGetSectionManager = getSectionManager;
+                acediumSection2IdField = field(sectionManagerClass, "section2id");
+                acediumHiddenSectionsField = optionalField(sectionManagerClass, "hiddenSectionKeys");
+                available = true;
+            } catch (ClassNotFoundException ignored) {
+                available = false;
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException exception) {
+                available = false;
+                if (!acediumFailureLogged) {
+                    acediumFailureLogged = true;
+                    LOGGER.warn("Roxy: unable to initialize Acedium chunk boundary bridge; falling back to Sodium render lists", exception);
+                }
             }
+            acediumAvailable = available;
+            acediumChecked = true;
+            return available;
         }
-        return acediumAvailable;
     }
 
-    private void applyVisible(Object viewport) throws ReflectiveOperationException {
+    private void applyVisible(Object viewport) throws Throwable {
         additions.clear();
         removals.clear();
         if (positions.size() == visible.size() && containsEveryVisiblePosition()) {
@@ -178,12 +200,12 @@ public final class RoxyChunkBoundaryMask {
             if (!visible.contains(position)) obsolete.add(position);
         }
         for (int index = 0; index < obsolete.size(); index++) {
-            removePosition.invoke(renderer, obsolete.getLong(index));
+            removePosition.invokeExact(renderer, obsolete.getLong(index));
         }
         var added = visible.iterator();
         while (added.hasNext()) {
             long position = added.nextLong();
-            if (!positions.containsKey(position)) addPosition.invoke(renderer, position);
+            if (!positions.containsKey(position)) addPosition.invokeExact(renderer, position);
         }
         clearDepthIfEmpty(viewport);
     }
@@ -196,13 +218,19 @@ public final class RoxyChunkBoundaryMask {
         return true;
     }
 
-    private void clearDepthIfEmpty(Object viewport) throws ReflectiveOperationException {
+    private void clearDepthIfEmpty(Object viewport) throws Throwable {
         if (positions.isEmpty()) {
             if (depthBuffer == null) {
                 depthBuffer = field(viewport.getClass(), "depthBoundingBuffer");
-                clearBuffer = depthBuffer.getType().getMethod("clear", float.class);
+                Method method = depthBuffer.getType().getMethod("clear", float.class);
+                method.trySetAccessible();
+                clearBuffer = MethodHandles.lookup().unreflect(method)
+                        .asType(MethodType.methodType(void.class, Object.class, float.class));
             }
-            clearBuffer.invoke(depthBuffer.get(viewport), clearDepth);
+            Object buffer = depthBuffer.get(viewport);
+            if (buffer != null) {
+                clearBuffer.invokeExact(buffer, clearDepth);
+            }
         }
     }
 
