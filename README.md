@@ -8,9 +8,9 @@
 
 **Roxy** allows for the loading of **Voxy** on older Minecraft versions and additional mod loaders through runtime bytecode patching.
 
-Voxy is an All-Rights-Reserved Fabric LOD rendering mod targeting Minecraft 1.21.11. Roxy provides a runtime translation and compatibility layer so an untouched official Voxy JAR can run on Minecraft **1.21.1** and **1.20.1** across **Fabric**, **NeoForge**, and **Forge** without bundling or redistributing Voxy.
+Voxy is a Fabric LOD rendering mod that is only available on newer versions of Minecraft. Roxy provides a runtime translation and compatibility layer so an untouched official Voxy JAR can run on Minecraft **1.21.1**, **1.20.1** and **1.19.2** across **Fabric**, **NeoForge**, and **Forge** without bundling or redistributing Voxy.
 
-You **require** an original [Voxy `0.2.16-beta+1.21.11` JAR](https://modrinth.com/mod/voxy/version/H3w2nVdU) for Roxy to function. Roxy **does not** bundle Voxy and does not work with Voxy builds for Minecraft `26.1.2`.
+You **require** an original [Voxy `0.2.16-beta+1.21.11` JAR](https://modrinth.com/mod/voxy/version/H3w2nVdU) for Roxy to function. Roxy **does not** bundle Voxy and does not work with Voxy 0.2.16-beta for Minecraft `26.1.2`.
 
 ## Requirements
 
@@ -38,7 +38,7 @@ You **require** an original [Voxy `0.2.16-beta+1.21.11` JAR](https://modrinth.co
 
 Because Fabric Loader validates every JAR in top-level `mods/` before any mod code can run, placing `voxy-0.2.16-beta+1.21.11.jar` directly inside `mods/` will trigger Fabric's incompatible-mod screen.
 
-1. Place `roxy-<mcVersion>-Fabric-*.jar` in your instance's `mods/` folder along with Fabric API and Sodium (or Embeddium on 1.20.1).
+1. Place `roxy-<version>-fabric+mc<version>.jar` in your instance's `mods/` folder along with Fabric API and Sodium (or Embeddium on 1.20.1).
 2. Place the untouched `voxy-0.2.16-beta+1.21.11.jar` inside **`mods/roxy/`** (or launch once — Roxy automatically creates `mods/roxy/` and opens a guided setup screen where you can drag and drop the downloaded Voxy JAR directly onto the Minecraft window, then restart).
 3. **Modpacks (`.mrpack`):** Pack authors can install Voxy automatically by setting `"path": "mods/roxy/voxy-0.2.16-beta+1.21.11.jar"` in `modrinth.index.json`.
 4. **Addons with a hard `"depends": {"voxy": ...}` on Fabric:** Roxy registers Voxy's runtime container dynamically when the Voxy JAR is present (without declaring `"provides": ["voxy"]` in Roxy's `fabric.mod.json`). If a third-party Fabric addon declares a hard `voxy` dependency that Fabric's `ModResolver` checks before launch, add a dependency override in `config/fabric_loader_dependencies.json`:
@@ -57,18 +57,17 @@ Because Fabric Loader validates every JAR in top-level `mods/` before any mod co
 
 ## Compatibility
 
-Roxy supports the following ecosystem mods (see [documentation/FABRIC_COMPATIBILITY.md](documentation/FABRIC_COMPATIBILITY.md) for exact Fabric version details):
+Roxy supports the following ecosystem mods:
 
 - Sodium (`0.8.12` on 1.21.1; `0.5.13` & Embeddium `0.3.31` on 1.20.1) + Reese's Sodium Options & ModMenu
 - Iris Shaders (`1.8.13+` on 1.21.1; `1.7.6` on 1.20.1)
 - Indium (`1.20.1` alongside Sodium `0.5.13`)
-- Fog (IMB11) & BetterFog
+- Fog & BetterFog
 - Create (`0.5.1-f/j` & `6.0.x` static belt LOD support) + Colorwheel
 - Voxy Worldgen v2 / Voxygen
-- Chunky (native Voxy Fabric mixin) & Chunksmith
-- Flashback (native Voxy Fabric mixin)
-- Acedium / Nvidium
-- C2ME (automatic `lwjgl-zstd` deduplication when C2ME OpenCL is present)
+- Chunky & Chunksmith
+- Nvidium
+- C2ME
 - Veil & Sable (`1.21.1`)
 
 Many major incompatibilities that are present with Voxy natively on Fabric will also remain when using Roxy. Please be aware of this when reporting issues.
