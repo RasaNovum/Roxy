@@ -1,16 +1,16 @@
 # macOS arm64 native payload sources
 
-This directory accompanies the native-only JARs in its parent. Their Java classes and module descriptors were intentionally excluded; the matching Java APIs remain supplied by Voxy and LWJGL.
+This directory accompanies the native-only JARs bundled under `META-INF/roxy-macos-natives/`. Their Java classes and module descriptors are excluded at build time; the matching Java APIs remain supplied by Voxy and LWJGL.
 
-| Payload source | Maven artifact | SHA-256 of downloaded source artifact | POM license declaration |
+| Payload source | Maven artifact | SHA-256 of source artifact | POM license declaration |
 | --- | --- | --- | --- |
 | [LWJGL LMDB 3.3.3 macOS arm64 natives](https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-lmdb/3.3.3/lwjgl-lmdb-3.3.3-natives-macos-arm64.jar) | `org.lwjgl:lwjgl-lmdb:3.3.3:natives-macos-arm64` | `c4d934abebe76bfbb701750022bd2469859fc9cf206e4703d4f9e09819a13485` | BSD-3-Clause |
 | [LWJGL Zstandard 3.3.3 macOS arm64 natives](https://repo.maven.apache.org/maven2/org/lwjgl/lwjgl-zstd/3.3.3/lwjgl-zstd-3.3.3-natives-macos-arm64.jar) | `org.lwjgl:lwjgl-zstd:3.3.3:natives-macos-arm64` | `ee62522e0471babc30e3c9b33c8d176e8930485f618ce7478a9f101890a83889` | BSD-3-Clause |
 | [RocksDB JNI 10.2.1](https://repo.maven.apache.org/maven2/org/rocksdb/rocksdbjni/10.2.1/rocksdbjni-10.2.1.jar) | `org.rocksdb:rocksdbjni:10.2.1` | `4358a08bb96652dca35247137ec42db26e6b71f0a02633a3d7508cf2971f2f8b` | Apache-2.0 and GPL-2.0 |
 
-The LWJGL classifier POMs declare BSD-3-Clause. Their bundled native code also carries the LMDB OpenLDAP Public License and Zstandard BSD license; those upstream notices are retained as `LMDB-LICENSE.txt` and `ZSTD-LICENSE.txt`. RocksDB's pinned source tree includes Apache 2.0 and LevelDB notices; the published RocksDB JNI POM additionally lists GPL-2.0. All corresponding texts are retained beside these payloads.
+The LWJGL classifier POMs declare BSD-3-Clause. Their bundled native code also carries the LMDB OpenLDAP Public License and Zstandard BSD license; those upstream notices are retained as `LMDB-LICENSE.txt` and `ZSTD-LICENSE.txt`. RocksDB's pinned source tree includes Apache 2.0 and LevelDB notices; the published RocksDB JNI POM additionally lists GPL-2.0. All corresponding texts are retained in this directory.
 
-License source files are pinned to [LWJGL 3.3.3](https://github.com/LWJGL/lwjgl3/tree/3.3.3) and [RocksDB v10.2.1](https://github.com/facebook/rocksdb/tree/v10.2.1). Their SHA-256 values are verified by `prepare-natives.sh` before copying.
+License source files are pinned to [LWJGL 3.3.3](https://github.com/LWJGL/lwjgl3/tree/3.3.3) and [RocksDB v10.2.1](https://github.com/facebook/rocksdb/tree/v10.2.1).
 
 | License or notice | SHA-256 |
 | --- | --- |

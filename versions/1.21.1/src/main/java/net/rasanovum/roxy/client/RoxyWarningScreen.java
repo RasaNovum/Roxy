@@ -4,7 +4,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Checkbox;
-import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
@@ -45,36 +44,17 @@ public final class RoxyWarningScreen extends Screen {
                 .build();
         dismiss.setPosition(Math.max(8, (this.width - dismiss.getWidth()) / 2), buttonsY - 27);
         addRenderableWidget(dismiss);
-        boolean showSetupGuide = warnings.stream().anyMatch(RoxyClientWarnings.Warning::macOSSetup);
-        if (showSetupGuide) {
-            int gap = 6;
-            int totalWidth = Math.min(312, Math.max(96, this.width - 24));
-            int buttonWidth = Math.max(28, (totalWidth - gap * 2) / 3);
-            int rowWidth = buttonWidth * 3 + gap * 2;
-            int startX = (this.width - rowWidth) / 2;
-            addRenderableWidget(Button.builder(Component.literal("Quit Game"), ignored -> quitGame())
-                    .bounds(startX, buttonsY, buttonWidth, 20)
-                    .build());
-            addRenderableWidget(Button.builder(Component.literal("Setup Guide"),
-                            ConfirmLinkScreen.confirmLink(this, RoxyClientWarnings.MACOS_GUIDE_URL))
-                    .bounds(startX + buttonWidth + gap, buttonsY, buttonWidth, 20)
-                    .build());
-            addRenderableWidget(Button.builder(Component.literal("Continue"), ignored -> continueToMenu())
-                    .bounds(startX + (buttonWidth + gap) * 2, buttonsY, buttonWidth, 20)
-                    .build());
-        } else {
-            int gap = 8;
-            int totalWidth = Math.min(308, Math.max(80, this.width - 24));
-            int buttonWidth = Math.max(36, (totalWidth - gap) / 2);
-            int rowWidth = buttonWidth * 2 + gap;
-            int startX = (this.width - rowWidth) / 2;
-            addRenderableWidget(Button.builder(Component.literal("Quit Game"), ignored -> quitGame())
-                    .bounds(startX, buttonsY, buttonWidth, 20)
-                    .build());
-            addRenderableWidget(Button.builder(Component.literal("Continue"), ignored -> continueToMenu())
-                    .bounds(startX + buttonWidth + gap, buttonsY, buttonWidth, 20)
-                    .build());
-        }
+        int gap = 8;
+        int totalWidth = Math.min(308, Math.max(80, this.width - 24));
+        int buttonWidth = Math.max(36, (totalWidth - gap) / 2);
+        int rowWidth = buttonWidth * 2 + gap;
+        int startX = (this.width - rowWidth) / 2;
+        addRenderableWidget(Button.builder(Component.literal("Quit Game"), ignored -> quitGame())
+                .bounds(startX, buttonsY, buttonWidth, 20)
+                .build());
+        addRenderableWidget(Button.builder(Component.literal("Continue"), ignored -> continueToMenu())
+                .bounds(startX + buttonWidth + gap, buttonsY, buttonWidth, 20)
+                .build());
         updateContentLayout();
     }
 

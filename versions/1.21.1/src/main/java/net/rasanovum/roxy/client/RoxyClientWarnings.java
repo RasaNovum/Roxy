@@ -31,8 +31,6 @@ import java.util.Set;
 
 public final class RoxyClientWarnings {
     private static final Logger LOGGER = LoggerFactory.getLogger("Roxy");
-    static final String MACOS_GUIDE_URL =
-            "https://github.com/RasaNovum/Roxy/blob/macOS/Roxy-macOS-compat/setup-guide.md";
     private static final Set<String> LEGACY_WARNING_IDS = Set.of("environmental-fog", "amd-hyperz", "amd-flywheel");
     private static boolean shownThisSession;
 
@@ -144,9 +142,9 @@ public final class RoxyClientWarnings {
         String openGlVersion = status.openGlVersion() == null || status.openGlVersion().isBlank() ? "unknown" : status.openGlVersion();
         String reason = switch (id) {
             case "macos-java-architecture" -> "This launch uses " + architecture
-                    + " Java. The macOS compatibility bundle requires native ARM64 Java 21.";
+                    + " Java. Running Voxy on Apple Silicon requires native ARM64 Java 21.";
             case "macos-unsupported-graphics" -> "The active graphics context does not support Voxy LODs. "
-                    + "Apple's built-in OpenGL 4.1 needs the macOS compatibility patch.";
+                    + "Apple's built-in OpenGL 4.1 requires an OpenGL 4.6 provider such as GLA.";
             case "macos-voxy-unavailable" -> "Voxy did not enable LOD rendering after its startup checks. "
                     + "Check logs/latest.log for the reason.";
             default -> "Roxy could not verify Voxy's completed startup checks. "
@@ -157,10 +155,7 @@ public final class RoxyClientWarnings {
                         ? "macOS LOD startup could not be verified" : "macOS LOD rendering is unavailable")
                         .withStyle(ChatFormatting.YELLOW),
                 Component.literal(reason + "\nDetected: " + renderer
-                        + " / OpenGL " + openGlVersion + ". ")
-                        .append("\n\nUse ")
-                        .append(Component.literal("Setup Guide ").withStyle(ChatFormatting.GOLD))
-                        .append("to install the bundle and configure this instance's Wrapper command. Select ARM64 Java 21 and include the full script path ending in bin/roxy-macos-launch.sh.")
+                        + " / OpenGL " + openGlVersion + ".")
         );
     }
 
@@ -263,8 +258,5 @@ public final class RoxyClientWarnings {
     }
 
     public record Warning(String id, Component title, Component tooltip) {
-        public boolean macOSSetup() {
-            return id.startsWith("macos-");
-        }
     }
 }

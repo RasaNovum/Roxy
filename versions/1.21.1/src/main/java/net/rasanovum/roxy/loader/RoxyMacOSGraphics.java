@@ -37,7 +37,7 @@ public final class RoxyMacOSGraphics {
         if (!supported) {
             LOGGER.warn("Voxy rendering disabled: this macOS OpenGL context lacks compute, "
                     + "GPU-counted indexed draws, or modern buffer/texture operations. "
-                    + "Set up the macOS compatibility bundle using Roxy-macOS-compat/setup-guide.md. "
+                    + "Install an OpenGL 4.6 provider for macOS such as GLA. "
                     + "Minecraft and Sodium can continue using this context.");
         }
         return supported;

@@ -34,7 +34,7 @@ public final class RoxyMacOSGraphics {
         if (!supported) {
             LOGGER.warn("Voxy rendering disabled: this macOS OpenGL context lacks compute, "
                     + "GPU-counted indexed draws, or modern buffer/texture operations. "
-                    + "Prepare the experimental Zink runtime described in docs/macos.md. "
+                    + "Install an OpenGL 4.6 provider for macOS such as GLA. "
                     + "Minecraft and Sodium can continue using this context.");
         }
         // Passing this preliminary guard still runs all original Voxy checks,
