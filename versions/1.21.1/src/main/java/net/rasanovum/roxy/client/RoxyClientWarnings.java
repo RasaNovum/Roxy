@@ -31,6 +31,7 @@ import java.util.Set;
 
 public final class RoxyClientWarnings {
     private static final Logger LOGGER = LoggerFactory.getLogger("Roxy");
+    static final String GLA_URL = "https://modrinth.com/mod/gla";
     private static final Set<String> LEGACY_WARNING_IDS = Set.of("environmental-fog", "amd-hyperz", "amd-flywheel");
     private static boolean shownThisSession;
 
@@ -138,24 +139,33 @@ public final class RoxyClientWarnings {
         String id = status.warningId();
         if (id == null) return null;
         String architecture = status.architecture() == null || status.architecture().isBlank() ? "unknown" : status.architecture();
+        String osVersion = status.osVersion() == null || status.osVersion().isBlank() ? "unknown" : status.osVersion();
         String renderer = status.renderer() == null || status.renderer().isBlank() ? "unknown" : status.renderer();
         String openGlVersion = status.openGlVersion() == null || status.openGlVersion().isBlank() ? "unknown" : status.openGlVersion();
+        String title = switch (id) {
+            case "macos-conflicting-graphics" -> "Conflicting macOS graphics setup detected";
+            case "macos-startup-unverified" -> "macOS LOD startup could not be verified";
+            default -> "macOS LOD rendering is unavailable";
+        };
         String reason = switch (id) {
+            case "macos-conflicting-graphics" -> "Both GLA and a legacy Zink/Mesa launcher wrapper were detected. "
+                    + "Remove the legacy wrapper command (roxy-macos-launch.sh) and Mesa environment variables when using GLA.";
             case "macos-java-architecture" -> "This launch uses " + architecture
-                    + " Java. Running Voxy on Apple Silicon requires native ARM64 Java 21.";
-            case "macos-unsupported-graphics" -> "The active graphics context does not support Voxy LODs. "
-                    + "Apple's built-in OpenGL 4.1 requires an OpenGL 4.6 provider such as GLA.";
+                    + " Java. Running Roxy with GLA on Apple Silicon requires native ARM64 Java 21.";
+            case "macos-version-unsupported" -> "Detected macOS " + osVersion
+                    + ". GLA requires macOS " + RoxyMacOSGraphics.MIN_GLA_MACOS_MAJOR + "."
+                    + RoxyMacOSGraphics.MIN_GLA_MACOS_MINOR + " or later on Apple Silicon.";
+            case "macos-unsupported-graphics" -> "Apple's built-in OpenGL 4.1 does not support Voxy LODs. "
+                    + "Install the GLA mod (OpenGL 4.6 for macOS 15.4+ on Apple Silicon) in your mods folder.";
             case "macos-voxy-unavailable" -> "Voxy did not enable LOD rendering after its startup checks. "
                     + "Check logs/latest.log for the reason.";
             default -> "Roxy could not verify Voxy's completed startup checks. "
                     + "Check logs/latest.log for the startup failure.";
         };
         return new Warning(id,
-                Component.literal(id.equals("macos-startup-unverified")
-                        ? "macOS LOD startup could not be verified" : "macOS LOD rendering is unavailable")
-                        .withStyle(ChatFormatting.YELLOW),
+                Component.literal(title).withStyle(ChatFormatting.YELLOW),
                 Component.literal(reason + "\nDetected: " + renderer
-                        + " / OpenGL " + openGlVersion + ".")
+                        + " / OpenGL " + openGlVersion + " / macOS " + osVersion + ".")
         );
     }
 
@@ -258,5 +268,10 @@ public final class RoxyClientWarnings {
     }
 
     public record Warning(String id, Component title, Component tooltip) {
+        public boolean glaLink() {
+            return id.equals("macos-unsupported-graphics")
+                    || id.equals("macos-version-unsupported")
+                    || id.equals("macos-java-architecture");
+        }
     }
 }

@@ -8,6 +8,7 @@ import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.jvm.toolchain.JavaToolchainService
 import org.gradle.jvm.tasks.Jar
 import org.gradle.api.tasks.SourceSetContainer
+import org.gradle.api.tasks.compile.JavaCompile
 import java.io.File
 import java.security.MessageDigest
 import java.util.zip.ZipEntry
@@ -23,15 +24,73 @@ group = "net.rasanovum"
 version = "0.5.0-d-4"
 
 val roxyTestWorld = providers.gradleProperty("roxyTestWorld")
+val roxyGlaJar = providers.gradleProperty("roxyGlaJar").map { file(it) }
 
+val macGlaProbe by configurations.creating
 val macOsArm64Natives by configurations.creating {
     isTransitive = false
 }
 repositories { mavenCentral() }
 dependencies {
+    for (component in listOf("lwjgl", "lwjgl-opengl", "lwjgl-glfw")) {
+        add(macGlaProbe.name, "org.lwjgl:$component:3.3.3")
+        add(macGlaProbe.name, "org.lwjgl:$component:3.3.3:natives-macos-arm64")
+    }
     add(macOsArm64Natives.name, "org.lwjgl:lwjgl-lmdb:3.3.3:natives-macos-arm64")
     add(macOsArm64Natives.name, "org.lwjgl:lwjgl-zstd:3.3.3:natives-macos-arm64")
     add(macOsArm64Natives.name, "org.rocksdb:rocksdbjni:10.2.1")
+}
+
+val generateMacGlaProbeRunner = tasks.register("generateMacGlaProbeRunner") {
+    val outputDir = layout.buildDirectory.dir("macos-gla-probe/src")
+    outputs.dir(outputDir)
+    doLast {
+        val dir = outputDir.get().asFile
+        dir.mkdirs()
+        dir.resolve("GlaCapabilityProbeRunner.java").writeText(
+            """
+            public final class GlaCapabilityProbeRunner {
+                public static void main(String[] args) throws Exception {
+                    Class.forName("dev.rdh.gla.GlaLoader").getMethod("load").invoke(null);
+                    GlCapabilityProbe.main(args);
+                }
+            }
+            """.trimIndent(),
+            Charsets.UTF_8
+        )
+    }
+}
+
+val compileMacGlaProbe = tasks.register<JavaCompile>("compileMacGlaProbe") {
+    dependsOn(generateMacGlaProbeRunner)
+    source(fileTree("scripts/macos") { include("GlCapabilityProbe.java", "VoxyShaderProbe.java") })
+    source(generateMacGlaProbeRunner.map { layout.buildDirectory.dir("macos-gla-probe/src").get() })
+    classpath = macGlaProbe
+    destinationDirectory.set(layout.buildDirectory.dir("macos-gla-probe/classes"))
+    javaCompiler.set(project.extensions.getByType<JavaToolchainService>().compilerFor {
+        languageVersion.set(JavaLanguageVersion.of(21))
+    })
+}
+
+tasks.register<JavaExec>("probeMacGlaGraphics") {
+    group = "verification"
+    description = "Executes Voxy's graphics contract and actual shaders on macOS using GLA."
+    dependsOn(compileMacGlaProbe)
+    mainClass.set("GlaCapabilityProbeRunner")
+    workingDir = rootDir
+    jvmArgs("-XstartOnFirstThread")
+    args(providers.gradleProperty("roxyVoxyJar")
+        .orElse(".roxy-macos/artifacts/voxy-0.2.16-beta+1.21.11.jar").get())
+    doFirst {
+        check(System.getProperty("os.name").lowercase().contains("mac")
+                && System.getProperty("os.arch") in listOf("aarch64", "arm64")) {
+            "GLA graphics verification requires a native arm64 macOS JVM."
+        }
+        check(roxyGlaJar.isPresent && roxyGlaJar.get().isFile) {
+            "Pass -ProxyGlaJar=/path/to/gla-*.jar to run probeMacGlaGraphics."
+        }
+        classpath = macGlaProbe + files(compileMacGlaProbe.flatMap { it.destinationDirectory }, roxyGlaJar.get())
+    }
 }
 
 val prepareMacOsArm64Natives = tasks.register("prepareMacOsArm64Natives") {
@@ -385,6 +444,7 @@ project(":1.21.11") {
             dependsOn(coreProject.tasks.named("classes"))
             from(coreMainOutput) {
                 include("net/rasanovum/roxy/loader/RoxyJomlMemory*.class")
+                include("net/rasanovum/roxy/loader/RoxyMacOSGraphics*.class")
                 include("META-INF/licenses/roxy-macos-natives/**")
             }
         }
@@ -396,6 +456,14 @@ project(":1.21.11") {
         }
         tasks.named<JavaExec>("runClient") {
             doFirst {
+                val modsDir = layout.projectDirectory.dir("runs/client/mods").asFile
+                modsDir.mkdirs()
+                modsDir.listFiles { f -> f.name.startsWith("gla-") && f.name.endsWith(".jar") }?.forEach { it.delete() }
+                if (roxyGlaJar.isPresent) {
+                    val gla = roxyGlaJar.get()
+                    check(gla.isFile) { "Missing GLA jar: ${gla.absolutePath}" }
+                    gla.copyTo(modsDir.resolve(gla.name), overwrite = true)
+                }
                 if (roxyTestWorld.isPresent) args("--quickPlaySingleplayer", roxyTestWorld.get())
                 else args("--quickPlaySingleplayer", "RoxyProofWorld-1.21.1")
             }
@@ -541,13 +609,18 @@ project(":1.21.1") {
         val packagedRoxy = tasks.register<Copy>("copyPackagedRoxyToRunMods") {
             dependsOn(prepareClientRun, tasks.named<Jar>("jar"), fabricStubsJar, packagedMainClasses)
             from(tasks.named<Jar>("jar"))
+            if (roxyGlaJar.isPresent) from(roxyGlaJar)
             into(layout.projectDirectory.dir("runs/client/mods"))
             outputs.upToDateWhen { false }
             doFirst {
                 fileTree(layout.projectDirectory.dir("runs/client/mods")) {
                     include("roxy-*.jar")
+                    include("gla-*.jar")
                 }.files.forEach { it.delete() }
                 layout.projectDirectory.file("runs/client/mods/roxy-fabric-stubs.jar").asFile.delete()
+                if (roxyGlaJar.isPresent) {
+                    check(roxyGlaJar.get().isFile) { "Missing GLA jar: ${roxyGlaJar.get().absolutePath}" }
+                }
             }
         }
 

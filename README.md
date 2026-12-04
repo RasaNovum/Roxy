@@ -39,6 +39,8 @@ Many major incompatibilities that are present with Voxy natively on Fabric will 
 
 AMD GPUs using Mesa on Linux may show terrain-shaped gaps in shader-rendered water because of Mesa's Hyper-Z depth compression. Add `AMD_DEBUG=nohyperz` to the launcher's instance environment variables and restart the game.
 
+macOS support requires an Apple Silicon Mac (M-series), macOS 15.4+, native ARM64 Java 21, and [GLA](https://modrinth.com/mod/gla) installed in your `mods` folder alongside Roxy, Voxy, and Sodium. If migrating from the legacy `Roxy-macOS-compat` bundle, remove the custom `roxy-macos-launch.sh` launcher wrapper command before launching with GLA.
+
 Please report any major incompatibilities or bugs, along with logs, on the [Github](https://github.com/RasaNovum/Roxy/issues).
 
 ## License
