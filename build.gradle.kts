@@ -148,6 +148,8 @@ prism {
             dependencies {
                 compileOnly("maven.modrinth:sodium:mc1.21.1-0.8.12-neoforge")
                 runtimeOnly("maven.modrinth:sodium:mc1.21.1-0.8.12-neoforge")
+                // Keep the exact Iris build used for the 1.21.1 compatibility smoke-test runtime.
+                runtimeOnly("maven.modrinth:YL57xq9U:KduFYu4t")
                 compileOnly("net.neoforged.fancymodloader:loader:4.0.42")
             }
         }
