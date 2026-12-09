@@ -18,6 +18,7 @@ You **require** an original [Voxy .jar](https://modrinth.com/mod/voxy/version/H3
 - Forgified Fabric API
 - Sodium 0.8.12+
 - Voxy 0.2.16-beta
+- Optional: Iris `1.8.14-beta.1+1.21.1-neoforge` (NeoForge build)
 
 ## Compatibility
 
@@ -25,7 +26,7 @@ Roxy is compatible with the following usual suspects:
 
 - Create
 - Sable
-- Iris
+- Iris `1.8.14-beta.1+1.21.1-neoforge` (NeoForge; uses the Sodium 0.8 API line supported by Roxy)
 - Veil
 - Voxy Worldgen v2
 - Voxy Seedgen
