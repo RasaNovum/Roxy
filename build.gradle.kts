@@ -443,6 +443,7 @@ project(":1.21.11") {
         tasks.named<Jar>("jar") {
             dependsOn(coreProject.tasks.named("classes"))
             from(coreMainOutput) {
+                include("net/rasanovum/roxy/loader/RoxyFramebufferResizePatch*.class")
                 include("net/rasanovum/roxy/loader/RoxyJomlMemory*.class")
                 include("net/rasanovum/roxy/loader/RoxyMacOSGraphics*.class")
                 include("META-INF/licenses/roxy-macos-natives/**")

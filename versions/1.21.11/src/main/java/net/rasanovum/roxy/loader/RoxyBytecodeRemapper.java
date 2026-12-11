@@ -52,10 +52,12 @@ public final class RoxyBytecodeRemapper {
         RoxyRemapper remapper = new RoxyRemapper(mappings, sourceClass, metadata);
         ClassWriter writer = new ClassWriter(reader, 0);
         reader.accept(new RoxyClassRemapper(writer, remapper, metadata), 0);
-        return patchVoxyModelColorGetter(patchVoxyMissingStates(patchNeoForgeColorMapAccess(
-                patchMacOSGraphicsGuard(patchVoxyJomlMemoryAccess(
-                        patchNeoForgeGpuTextureCasts(patchClasspathDirectoryScan(writer.toByteArray()))))
-        )));
+        return RoxyFramebufferResizePatch.patchNormalRenderPipeline(
+                patchVoxyModelColorGetter(patchVoxyMissingStates(patchNeoForgeColorMapAccess(
+                        patchMacOSGraphicsGuard(patchVoxyJomlMemoryAccess(
+                                patchNeoForgeGpuTextureCasts(patchClasspathDirectoryScan(writer.toByteArray()))))
+                )))
+        );
     }
 
     private static byte[] patchVoxyModelColorGetter(byte[] input) {
