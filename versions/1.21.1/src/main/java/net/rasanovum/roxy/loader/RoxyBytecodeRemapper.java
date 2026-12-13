@@ -1909,11 +1909,7 @@ public final class RoxyBytecodeRemapper {
                 method.visitTypeInsn(Opcodes.CHECKCAST, BAKED_MODEL);
                 method.visitVarInsn(Opcodes.ASTORE, 3);
 
-                method.visitVarInsn(Opcodes.ALOAD, 1);
                 method.visitVarInsn(Opcodes.ALOAD, 2);
-                method.visitMethodInsn(Opcodes.INVOKESTATIC, RENDER_TYPE_COMPAT, "getChunkRenderType",
-                        "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", false);
-                method.visitTypeInsn(Opcodes.CHECKCAST, RENDER_TYPE);
                 method.visitMethodInsn(
                         Opcodes.INVOKESTATIC,
                         VOXY_TEXTURE_BAKERY,
