@@ -68,7 +68,18 @@ public final class RoxyModelTintBridge {
                 TintPlan plan = PLANS.get(state);
                 if (plan != null && plan.biomeIndex >= 0) effectiveIndex = plan.biomeIndex;
             }
-            return blockColor.getColor(state, level, pos, effectiveIndex);
+            try {
+                return blockColor.getColor(state, level, pos, effectiveIndex);
+            } catch (RuntimeException exception) {
+                if (level != null && level.getClass().getName().startsWith("me.cortex.voxy.")) {
+                    if (!tintFailureLogged) {
+                        tintFailureLogged = true;
+                        LOGGER.warn("Unable to evaluate tint color for {} (index {}); falling back to untinted", state, effectiveIndex, exception);
+                    }
+                    return -1;
+                }
+                throw exception;
+            }
         };
     }
 

@@ -30,12 +30,40 @@ public final class RoxyGpuInfo {
         String rendererName = (renderer == null ? "" : renderer).toLowerCase(Locale.ROOT);
         return vendorName.contains("advanced micro devices")
                 || vendorName.startsWith("amd")
-                || vendorName.startsWith("ati")
+                || vendorName.contains("ati technologies")
                 || rendererName.contains("radeon")
-                || rendererName.contains("amd ")
-                || rendererName.contains("radeonsi");
+                || rendererName.contains("amd radv")
+                || rendererName.startsWith("amd ")
+                || rendererName.contains("(amd ");
+    }
+
+    public static boolean isMesa(String vendor, String renderer) {
+        String vendorName = (vendor == null ? "" : vendor).toLowerCase(Locale.ROOT);
+        String rendererName = (renderer == null ? "" : renderer).toLowerCase(Locale.ROOT);
+        return vendorName.equals("amd")
+                || vendorName.contains("mesa")
+                || vendorName.contains("x.org")
+                || rendererName.contains("mesa")
+                || rendererName.contains("radeonsi")
+                || rendererName.contains("radv")
+                || rendererName.contains("zink");
+    }
+
+    public static boolean isLinux() {
+        return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("linux");
+    }
+
+    public static boolean isLinuxMesaAmd(Driver driver) {
+        return driver != null && isLinux() && driver.isAmd() && driver.isMesa();
     }
 
     public record Driver(String vendor, String renderer) {
+        public boolean isAmd() {
+            return RoxyGpuInfo.isAmd(vendor, renderer);
+        }
+
+        public boolean isMesa() {
+            return RoxyGpuInfo.isMesa(vendor, renderer);
+        }
     }
 }

@@ -117,6 +117,10 @@ public final class RoxyVoxyRendererReloadCompat {
         return deferred;
     }
 
+    public static boolean isRendererReloadBlocked(Object world, Object levelRenderer) {
+        return isQuarantined(world, levelRenderer);
+    }
+
     public static boolean shouldCreateVoxyRenderer(Object levelRenderer) {
         Boolean primary = isPrimaryLevelRenderer(levelRenderer);
         return primary == null || primary;

@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 
 public final class RoxyCopycatsCompat {
     private static final Logger LOGGER = LoggerFactory.getLogger("Roxy");
@@ -33,6 +34,7 @@ public final class RoxyCopycatsCompat {
     private static final Map<Object, Set<Long>> PENDING_INGESTS = new IdentityHashMap<>();
     private static final AtomicBoolean SNAPSHOT_FAILURE_LOGGED = new AtomicBoolean();
     private static volatile HostAdapter hostAdapter;
+    private static volatile BooleanSupplier enabledSupplier = () -> true;
     private static volatile Method tryAutoIngestChunk;
     private static volatile boolean ingestMethodChecked;
     private static volatile boolean ingestFailureLogged;
@@ -45,6 +47,10 @@ public final class RoxyCopycatsCompat {
         hostAdapter = adapter;
     }
 
+    public static void setEnabledSupplier(BooleanSupplier supplier) {
+        enabledSupplier = supplier == null ? () -> true : supplier;
+    }
+
     public static void reset() {
         INGEST_SNAPSHOT.remove();
         synchronized (PENDING_INGESTS) {
@@ -53,7 +59,8 @@ public final class RoxyCopycatsCompat {
     }
 
     public static boolean isModLoaded() {
-        return RoxyPlatform.isModLoaded("create") || RoxyPlatform.isModLoaded("copycats");
+        return enabledSupplier.getAsBoolean()
+                && (RoxyPlatform.isModLoaded("create") || RoxyPlatform.isModLoaded("copycats"));
     }
 
     public static void beginChunkIngest(Object chunk) {

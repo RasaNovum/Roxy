@@ -18,8 +18,10 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
+import java.util.function.LongConsumer;
 
 public final class RoxyVoxyRenderPatch {
     private static final Logger LOGGER = LoggerFactory.getLogger("Roxy");
@@ -63,6 +65,7 @@ public final class RoxyVoxyRenderPatch {
     private static final Object PUBLICATION_LOCK = new Object();
     private static final Object RENDER_LOCK = new Object();
     private static final ThreadLocal<TaskStamp> TASK_STAMP = new ThreadLocal<>();
+    private static final List<LongConsumer> MESH_ACCEPTED_LISTENERS = new CopyOnWriteArrayList<>();
     private static volatile boolean taskPositionFailure;
     private static volatile boolean rendererLookupFailure;
     private static volatile boolean serviceLookupFailure;
@@ -75,6 +78,10 @@ public final class RoxyVoxyRenderPatch {
     private static boolean worldRetired;
 
     private RoxyVoxyRenderPatch() {
+    }
+
+    public static void registerMeshAcceptedListener(LongConsumer listener) {
+        if (listener != null) MESH_ACCEPTED_LISTENERS.add(listener);
     }
 
     public static void prepareFullInstanceReload() {
@@ -485,6 +492,11 @@ public final class RoxyVoxyRenderPatch {
             if (!discard) {
                 try {
                     ((Consumer<Object>) consumer).accept(result);
+                    if (taskStamp != null && !MESH_ACCEPTED_LISTENERS.isEmpty()) {
+                        for (LongConsumer listener : MESH_ACCEPTED_LISTENERS) {
+                            listener.accept(taskStamp.position);
+                        }
+                    }
                 } catch (RuntimeException | Error exception) {
                     synchronized (RENDER_LOCK) {
                         retainFailedTaskLocked(taskStamp);

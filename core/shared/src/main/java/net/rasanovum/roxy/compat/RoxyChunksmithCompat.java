@@ -21,8 +21,10 @@ public final class RoxyChunksmithCompat {
     private static final long RENDERER_SETTLE_NANOS = TimeUnit.SECONDS.toNanos(2L);
     private static final Logger LOGGER = LoggerFactory.getLogger("Roxy");
     private static final AtomicBoolean AVAILABILITY_FAILURE_LOGGED = new AtomicBoolean();
+    private static final AtomicBoolean CHUNKY_FAILURE_LOGGED = new AtomicBoolean();
     private static final Object RENDERER_READY_LOCK = new Object();
     private static volatile Methods methods;
+    private static volatile ChunkyAccess chunkyAccess;
     private static volatile ConfigAccess configAccess;
     private static volatile boolean configLookupFailed;
     private static volatile WeakReference<Object> readyRenderer = new WeakReference<>(null);
@@ -144,6 +146,82 @@ public final class RoxyChunksmithCompat {
         }
     }
 
+    public static void ingestChunkyChunk(Object chunkyWorld, int chunkX, int chunkZ) {
+        if (chunkyWorld == null) return;
+        try {
+            ChunkyAccess access = resolveChunkyAccess(chunkyWorld);
+            Object level = access.worldField.get(chunkyWorld);
+            if (level == null) return;
+            Object server = access.getServer.invoke(level);
+            if (server == null) return;
+            access.execute.invoke(server, (Runnable) () -> {
+                try {
+                    Object chunkSource = access.getChunkSource.invoke(level);
+                    Object chunk = chunkSource == null ? null : access.getChunkNow.invoke(chunkSource, chunkX, chunkZ);
+                    if (chunk == null) return;
+                    access.tryAutoIngestChunk.invoke(null, chunk);
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+                    if (CHUNKY_FAILURE_LOGGED.compareAndSet(false, true)) {
+                        LOGGER.warn("Roxy could not feed a Chunky chunk into Voxy", RoxyReflection.unwrap(exception));
+                    }
+                }
+            });
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+            if (CHUNKY_FAILURE_LOGGED.compareAndSet(false, true)) {
+                LOGGER.warn("Roxy could not access Chunky's world", RoxyReflection.unwrap(exception));
+            }
+        }
+    }
+
+    private static ChunkyAccess resolveChunkyAccess(Object chunkyWorld) throws ReflectiveOperationException {
+        ChunkyAccess current = chunkyAccess;
+        if (current != null && current.worldClass == chunkyWorld.getClass()) return current;
+        synchronized (RoxyChunksmithCompat.class) {
+            current = chunkyAccess;
+            if (current != null && current.worldClass == chunkyWorld.getClass()) return current;
+            Field worldField = RoxyReflection.findField(chunkyWorld.getClass(), "world");
+            Object level = worldField.get(chunkyWorld);
+            if (level == null) {
+                throw new IllegalStateException("Chunky world has no active level");
+            }
+            Method getServer = RoxyReflection.findMethod(level.getClass(), "getServer");
+            Object server = getServer.invoke(level);
+            if (server == null) {
+                throw new IllegalStateException("Chunky level has no active server");
+            }
+            Method execute = RoxyReflection.findMethod(server.getClass(), "execute", Runnable.class);
+            Method getChunkSource = RoxyReflection.findMethod(level.getClass(), "getChunkSource");
+            Object chunkSource = getChunkSource.invoke(level);
+            Method getChunkNow = RoxyReflection.findMethod(chunkSource.getClass(), "getChunkNow", int.class, int.class);
+            ClassLoader loader = RoxyClassLoaders.findLoaderFor(
+                    "me.cortex.voxy.common.world.service.VoxelIngestService",
+                    chunkyWorld.getClass().getClassLoader(),
+                    level.getClass().getClassLoader()
+            );
+            Class<?> ingestService = Class.forName(
+                    "me.cortex.voxy.common.world.service.VoxelIngestService",
+                    false,
+                    loader
+            );
+            Class<?> levelChunk = RoxyClassLoaders.loadMinecraftClass(
+                    "net.minecraft.world.level.chunk.LevelChunk",
+                    loader
+            );
+            Method tryAutoIngestChunk = ingestService.getMethod("tryAutoIngestChunk", levelChunk);
+            current = new ChunkyAccess(
+                    chunkyWorld.getClass(),
+                    worldField,
+                    getServer,
+                    execute,
+                    getChunkSource,
+                    getChunkNow,
+                    tryAutoIngestChunk
+            );
+            chunkyAccess = current;
+            return current;
+        }
+    }
+
     private static Object light(Methods resolved, byte[] packed, int uniform) throws ReflectiveOperationException {
         if (packed != null) {
             return resolved.dataLayerBytes.newInstance((Object) packed.clone());
@@ -238,6 +316,17 @@ public final class RoxyChunksmithCompat {
     }
 
     private record ConfigAccess(Field config, Field enabled, Field enableRendering, Field sectionRenderDistance) {
+    }
+
+    private record ChunkyAccess(
+            Class<?> worldClass,
+            Field worldField,
+            Method getServer,
+            Method execute,
+            Method getChunkSource,
+            Method getChunkNow,
+            Method tryAutoIngestChunk
+    ) {
     }
 
     private record Methods(

@@ -21,6 +21,10 @@ public final class RoxyWeatherFog {
         rollIn = 0.0F;
     }
 
+    public RoxyFogRange apply(RoxyFogRange baseline, Object level, double tick, float weatherProgress, int percent) {
+        return apply(baseline, level, tick, weatherProgress, percent, Float.POSITIVE_INFINITY);
+    }
+
     public RoxyFogRange apply(RoxyFogRange baseline, Object level, double tick, float weatherProgress, int percent, float viewDistance) {
         if (baseline == null) return null;
         if (level == null || !Double.isFinite(tick)) return baseline;

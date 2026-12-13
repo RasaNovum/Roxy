@@ -17,7 +17,7 @@ plugins {
 }
 
 group = "net.rasanovum"
-version = "0.5.0-fabric-rc-8"
+version = "0.5.0-fabric-rc-9"
 
 prism {
     metadata {

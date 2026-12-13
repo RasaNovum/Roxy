@@ -6,6 +6,7 @@ import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.Handle;
+import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
@@ -55,7 +56,7 @@ public final class RoxyBytecodePipeline {
     private static final String MC_1_21_1_DISCONNECT = "disconnect(" + MINECRAFT_SCREEN + "Z)V";
     private static final String LAMBDA_METAFACTORY = "java/lang/invoke/LambdaMetafactory";
 
-    public static final String PIPELINE_VERSION = "phase4-1211-full-4";
+    public static final String PIPELINE_VERSION = "phase4-1211-full-5";
 
     private static final ThreadLocal<RoxyBytecodePipeline> ACTIVE_PIPELINE = new ThreadLocal<>();
 
@@ -64,6 +65,7 @@ public final class RoxyBytecodePipeline {
     private static final String VOXY_COMMON = "me/cortex/voxy/commonImpl/VoxyCommon";
     private static final String VOXY_SERIALIZATION = "me/cortex/voxy/common/config/Serialization";
     private static final String VOXY_DEFAULT_BIOME_PROVIDER = "me/cortex/voxy/commonImpl/importers/WorldImporter$1";
+    private static final String VOXY_MODEL_COLOR_GETTER = "me/cortex/voxy/client/core/model/ModelFactory$2";
     private static final String VOXY_WORLD_MIXIN = "me/cortex/voxy/commonImpl/mixin/minecraft/MixinWorld";
     private static final String VOXY_WORLD_CALLBACK = "voxy$injectIdentifier";
     private static final String VOXY_WORLD_CALLBACK_ORIGINAL = "roxy$voxyInjectIdentifier";
@@ -165,6 +167,9 @@ public final class RoxyBytecodePipeline {
         if (profile.loaderKind() == RoxyTargetProfile.LoaderKind.FABRIC
                 && (mojmapClassName.equals(VOXY_COMMON) || mojmapClassName.equals(VOXY_SERIALIZATION))) {
             patched = patchVoxyModContainerLookup(patched);
+        }
+        if (mojmapClassName.equals(VOXY_MODEL_COLOR_GETTER)) {
+            patched = patchVoxyModelColorGetter(patched);
         }
         if (isLegacyTargetVersion()) {
             if (mojmapClassName.equals(VOXY_DEFAULT_BIOME_PROVIDER)) {
@@ -398,6 +403,49 @@ public final class RoxyBytecodePipeline {
 
         ClassWriter writer = new ClassWriter(reader, 0);
         node.accept(writer);
+        return writer.toByteArray();
+    }
+
+    private static byte[] patchVoxyModelColorGetter(byte[] input) {
+        ClassReader reader = new ClassReader(input);
+        if (!reader.getClassName().equals(VOXY_MODEL_COLOR_GETTER)) return input;
+        String owner = reader.getClassName();
+        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        boolean[] patched = {false};
+        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
+                MethodVisitor delegate = super.visitMethod(access, name, descriptor, signature, exceptions);
+                if (!name.equals("getBlockTint")
+                        || !descriptor.equals("(Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/ColorResolver;)I")) {
+                    return delegate;
+                }
+                patched[0] = true;
+                return new MethodVisitor(Opcodes.ASM9, delegate) {
+                    @Override
+                    public void visitCode() {
+                        super.visitCode();
+                        Label hasBiome = new Label();
+                        super.visitVarInsn(Opcodes.ALOAD, 0);
+                        super.visitFieldInsn(Opcodes.GETFIELD, owner, "val$biome", "Lnet/minecraft/world/level/biome/Biome;");
+                        super.visitJumpInsn(Opcodes.IFNONNULL, hasBiome);
+                        super.visitLdcInsn(0xFFFFFF);
+                        super.visitInsn(Opcodes.IRETURN);
+                        super.visitLabel(hasBiome);
+                        super.visitFrame(
+                                Opcodes.F_NEW,
+                                3,
+                                new Object[]{owner, "net/minecraft/core/BlockPos", "net/minecraft/world/level/ColorResolver"},
+                                0,
+                                null
+                        );
+                    }
+                };
+            }
+        }, ClassReader.EXPAND_FRAMES);
+        if (!patched[0]) {
+            throw new IllegalStateException("Unsupported Voxy ModelFactory$2.getBlockTint layout");
+        }
         return writer.toByteArray();
     }
 

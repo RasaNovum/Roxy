@@ -121,6 +121,19 @@ public final class RoxyReflection {
         }
     }
 
+    public static Throwable unwrap(Throwable throwable) {
+        Throwable current = throwable;
+        while (current instanceof InvocationTargetException invocation && invocation.getCause() != null) {
+            current = invocation.getCause();
+        }
+        return current;
+    }
+
+    public static void rethrowIfFatal(Throwable throwable) {
+        Throwable cause = unwrap(throwable);
+        if (cause instanceof Error error) throw error;
+    }
+
     public static RuntimeException rethrowCause(InvocationTargetException exception, String message) {
         Throwable cause = exception.getCause();
         if (cause instanceof RuntimeException runtime) throw runtime;
