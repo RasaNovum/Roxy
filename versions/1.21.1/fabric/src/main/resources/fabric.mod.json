@@ -1,0 +1,48 @@
+{
+  "schemaVersion": 1,
+  "id": "roxy",
+  "version": "${version}",
+  "name": "Roxy",
+  "description": "Loads Voxy 0.2.16-beta on older Fabric versions through runtime bytecode patching.",
+  "authors": [
+    "RasaNovum"
+  ],
+  "license": "MIT",
+  "icon": "assets/roxy/icon.png",
+  "environment": "*",
+  "entrypoints": {
+    "preLaunch": [
+      "net.rasanovum.roxy.fabric.RoxyPreLaunch"
+    ],
+    "main": [
+      "net.rasanovum.roxy.fabric.RoxyFabricMain"
+    ],
+    "client": [
+      "net.rasanovum.roxy.fabric.RoxyFabricClient"
+    ],
+    "sodium:config_api_user": [
+      "net.rasanovum.roxy.fabric.RoxySodiumConfigEntrypoint"
+    ],
+    "modmenu": [
+      "net.rasanovum.roxy.fabric.RoxyModMenuIntegration"
+    ]
+  },
+  "mixins": [
+    "roxy.mixins.json"
+  ],
+  "accessWidener": "roxy.accesswidener",
+  "depends": {
+    "fabricloader": ">=0.19.2",
+    "minecraft": "1.21.1",
+    "java": ">=21",
+    "fabric-api": "*",
+    "rosetta_library": ">=0.2.0"
+  },
+  "suggests": {
+    "sodium": ">=0.8.12",
+    "modmenu": "*"
+  },
+  "breaks": {
+    "sodium": "<0.8.12"
+  }
+}

@@ -24,5 +24,9 @@ prism {
     }
     version("1.21.1") {
         neoforge()
+        fabric()
+    }
+    version("1.20.1") {
+        fabric()
     }
 }

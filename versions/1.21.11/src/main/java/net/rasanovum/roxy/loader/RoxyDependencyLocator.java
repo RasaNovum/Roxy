@@ -29,6 +29,8 @@ import java.util.zip.ZipInputStream;
 public final class RoxyDependencyLocator implements IDependencyLocator {
     private static final Logger LOGGER = LoggerFactory.getLogger("Roxy");
     private static final String RELOCATED_JARS = "META-INF/roxy-jars/";
+    private static final String CANDIDATE_LOCATOR_SERVICE =
+            "META-INF/services/net.neoforged.neoforgespi.locating.IModFileCandidateLocator";
     private static final String MACOS_NATIVE_PATH_PROPERTY = "roxy.macos.nativePath";
     private static final List<String> MACOS_ARM64_NATIVE_JARS = List.of(
             "roxy-lwjgl-lmdb-natives-macos-arm64.jar",
@@ -46,8 +48,12 @@ public final class RoxyDependencyLocator implements IDependencyLocator {
     @Override
     public void scanMods(List<IModFile> loadedMods, IDiscoveryPipeline pipeline) {
         boolean voxyLoaded = false;
+        boolean c2meOpenCl = false;
         for (IModFile mod : loadedMods) {
             if (!voxyLoaded && hasModId(mod, "voxy")) voxyLoaded = true;
+            if (!c2meOpenCl && isC2meOpenClMod(mod)) c2meOpenCl = true;
+        }
+        for (IModFile mod : loadedMods) {
             JarContents contents = mod.getContents();
             JsonObject fabricMeta = readFabricMetadata(contents);
             if (fabricMeta == null) continue;
@@ -59,7 +65,7 @@ public final class RoxyDependencyLocator implements IDependencyLocator {
                 JsonElement file = entry.getAsJsonObject().get("file");
                 if (file == null || !file.isJsonPrimitive()) continue;
                 String fileName = file.getAsString();
-                if (!isCurrentPlatformJar(fileName) || isMinecraftProvidedLibrary(fileName)) continue;
+                if (!isCurrentPlatformJar(fileName) || isMinecraftProvidedLibrary(fileName, c2meOpenCl)) continue;
                 String relocatedPath = relocatedJarPath(fileName);
                 if (relocatedPath == null || !contents.containsFile(relocatedPath)) continue;
                 try {
@@ -77,6 +83,28 @@ public final class RoxyDependencyLocator implements IDependencyLocator {
             }
         }
         if (voxyLoaded) addPreparedMacOsArm64Natives(loadedMods, pipeline);
+    }
+
+    private static boolean isC2meOpenClMod(IModFile mod) {
+        try {
+            Path modPath = mod.getFilePath();
+            if (modPath != null) {
+                Path fileNamePath = modPath.getFileName();
+                String fileName = fileNamePath == null ? "" : fileNamePath.toString().toLowerCase(Locale.ROOT);
+                if (fileName.contains("c2me") && fileName.contains("accel-opencl")) return true;
+            }
+            JarContents contents = mod.getContents();
+            if (contents != null && contents.containsFile(CANDIDATE_LOCATOR_SERVICE)) {
+                try (InputStream input = contents.openFile(CANDIDATE_LOCATOR_SERVICE)) {
+                    if (input != null && new String(input.readAllBytes(), StandardCharsets.UTF_8)
+                            .contains("c2me.opts.accel.opencl")) {
+                        return true;
+                    }
+                }
+            }
+        } catch (IOException | RuntimeException ignored) {
+        }
+        return false;
     }
 
     private static boolean hasModId(IModFile mod, String targetId) {
@@ -239,10 +267,11 @@ public final class RoxyDependencyLocator implements IDependencyLocator {
                 System.getProperty("os.arch", ""));
     }
 
-    private static boolean isMinecraftProvidedLibrary(String path) {
+    private static boolean isMinecraftProvidedLibrary(String path, boolean c2meOpenCl) {
         String normalized = path.replace('\\', '/').toLowerCase(Locale.ROOT);
         String fileName = normalized.substring(normalized.lastIndexOf('/') + 1);
-        return fileName.startsWith("lz4-java-") && fileName.endsWith(".jar");
+        if (fileName.startsWith("lz4-java-") && fileName.endsWith(".jar")) return true;
+        return c2meOpenCl && fileName.startsWith("lwjgl-zstd-") && fileName.endsWith(".jar");
     }
 
     @Override
