@@ -56,7 +56,7 @@ public final class RoxyBytecodePipeline {
     private static final String MC_1_21_1_DISCONNECT = "disconnect(" + MINECRAFT_SCREEN + "Z)V";
     private static final String LAMBDA_METAFACTORY = "java/lang/invoke/LambdaMetafactory";
 
-    public static final String PIPELINE_VERSION = "phase4-1211-full-7";
+    public static final String PIPELINE_VERSION = "phase4-1211-full-8";
 
     private static final ThreadLocal<RoxyBytecodePipeline> ACTIVE_PIPELINE = new ThreadLocal<>();
 

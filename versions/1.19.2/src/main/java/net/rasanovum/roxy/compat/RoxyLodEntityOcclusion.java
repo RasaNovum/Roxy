@@ -212,7 +212,9 @@ public final class RoxyLodEntityOcclusion {
             int[] viewport = new int[4];
             GL11C.glGetIntegerv(GL11C.GL_VIEWPORT, viewport);
             boolean available = current != null && viewport[2] > 0 && viewport[3] > 0;
-            GL20C.glUniform1i(bindings.enabled, available ? 1 : 0);
+            if (bindings.enabled >= 0) {
+                GL20C.glUniform1i(bindings.enabled, available ? 1 : 0);
+            }
             if (bindings.transform >= 0) {
                 GL20C.glUniformMatrix4fv(bindings.transform, false,
                         current == null ? IDENTITY : current.transform);

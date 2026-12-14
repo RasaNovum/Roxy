@@ -163,7 +163,7 @@ public final class RoxyVoxyFogPatch {
     private static boolean shaderPackEnabled() {
         try {
             Accessors current = getAccessors();
-            return current != null && Boolean.TRUE.equals(current.shaderPackEnabled.invoke(null));
+            return current == null || Boolean.TRUE.equals(current.shaderPackEnabled.invoke(null));
         } catch (ReflectiveOperationException | RuntimeException exception) {
             return true;
         }
@@ -176,6 +176,7 @@ public final class RoxyVoxyFogPatch {
 
     public static void resetTerrainFogLifecycle() {
         resetTerrainFog();
+        WEATHER.reset();
         terrainFogRequested = false;
         extendedFogMode = 0;
         for (int i = 0; i < 4; i++) nativeTerrainFogColour[i] = 0.0F;
@@ -184,6 +185,7 @@ public final class RoxyVoxyFogPatch {
 
     public static void prepareTerrainFog(Object viewport) {
         clearTerrainFog();
+        normalFogShaderSupport = false;
         Accessors current = getAccessors();
         if (current == null) return;
         try {
@@ -275,6 +277,7 @@ public final class RoxyVoxyFogPatch {
     private static boolean normalPipelineActive() {
         try {
             Accessors current = getAccessors();
+            if (current == null) return false;
             Object renderer = current.getNullable.invoke(null);
             Object pipeline = renderer == null ? null : current.pipeline.get(renderer);
             return pipeline != null && pipeline.getClass().getName().equals("me.cortex.voxy.client.core.NormalRenderPipeline");

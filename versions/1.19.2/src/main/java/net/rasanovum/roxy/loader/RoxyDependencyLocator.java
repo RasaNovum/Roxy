@@ -57,6 +57,7 @@ public final class RoxyDependencyLocator extends AbstractJarFileDependencyLocato
             if (name.startsWith("roxy-patched-voxy-")) voxy = mod;
             if (name.startsWith("forgified-fabric-loader-")) fabricLoader = true;
             if (name.contains("c2me") && name.contains("accel-opencl")) c2meOpenCl = true;
+            if (!c2meOpenCl && containsC2meOpenClService(mod)) c2meOpenCl = true;
             if (mod.getModFileInfo() != null && mod.getModInfos().stream().anyMatch(info -> info.getModId().equals("fabricloader"))) fabricLoader = true;
             if (containsForgifiedLoader(mod)) fabricLoader = true;
         }
@@ -82,7 +83,9 @@ public final class RoxyDependencyLocator extends AbstractJarFileDependencyLocato
                     String name = original.substring(original.lastIndexOf('/') + 1);
                     String lower = name.toLowerCase(Locale.ROOT);
                     if (!RoxyNativePlatform.isCurrentPlatformJar(name, System.getProperty("os.name", ""), System.getProperty("os.arch", ""))) continue;
-                    if (lower.startsWith("mixinextras-fabric-") || (c2meOpenCl && lower.startsWith("lwjgl-zstd-"))) continue;
+                    if (lower.startsWith("mixinextras-fabric-")
+                            || (lower.startsWith("lz4-java-") && lower.endsWith(".jar"))
+                            || (c2meOpenCl && lower.startsWith("lwjgl-zstd-") && lower.endsWith(".jar"))) continue;
                     ZipEntry entry = zip.getEntry("META-INF/roxy-jars/" + name);
                     if (entry == null) throw new IOException("Missing Voxy library " + original);
                     try (InputStream input = zip.getInputStream(entry)) {
@@ -106,8 +109,22 @@ public final class RoxyDependencyLocator extends AbstractJarFileDependencyLocato
                 String name = entry.getName().toLowerCase(Locale.ROOT);
                 return name.startsWith("meta-inf/jars/forgified-fabric-loader-") && name.endsWith("-full.jar");
             });
-        } catch (IOException exception) {
-            throw new IllegalStateException("Roxy: unable to inspect " + path, exception);
+        } catch (IOException | RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    private static boolean containsC2meOpenClService(IModFile mod) {
+        Path path = mod.getFilePath();
+        if (path == null || !path.getFileSystem().equals(java.nio.file.FileSystems.getDefault()) || !Files.isRegularFile(path)) return false;
+        try (ZipFile zip = new ZipFile(path.toFile())) {
+            ZipEntry entry = zip.getEntry("META-INF/services/net.minecraftforge.forgespi.locating.IModLocator");
+            if (entry == null) return false;
+            try (InputStream input = zip.getInputStream(entry)) {
+                return new String(input.readAllBytes(), StandardCharsets.UTF_8).contains("c2me.opts.accel.opencl");
+            }
+        } catch (IOException | RuntimeException ignored) {
+            return false;
         }
     }
 

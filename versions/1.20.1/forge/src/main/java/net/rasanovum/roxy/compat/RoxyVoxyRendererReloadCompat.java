@@ -48,7 +48,7 @@ public final class RoxyVoxyRendererReloadCompat {
             IRIS_RELOAD.set(new IrisReloadState(levelRenderer, world));
             RoxyVoxyRenderPatch.prepareIrisRendererReload();
             shutdownRenderer.invoke(levelRenderer);
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError | OutOfMemoryError exception) {
             IRIS_RELOAD.remove();
             Throwable cause = rootCause(exception);
             if (isFatal(exception)) quarantine(world, levelRenderer, generation);
@@ -71,7 +71,7 @@ public final class RoxyVoxyRendererReloadCompat {
         try {
             deferReload(state.levelRenderer);
             IRIS_RELOAD.remove();
-        } catch (RuntimeException | LinkageError exception) {
+        } catch (RuntimeException | LinkageError | OutOfMemoryError exception) {
             IRIS_RELOAD.remove();
             logFailure("Unable to recreate Voxy after an Iris pipeline reload", exception);
         }
@@ -121,7 +121,7 @@ public final class RoxyVoxyRendererReloadCompat {
             Object renderer;
             try {
                 renderer = getRenderSystem.invoke(levelRenderer);
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError | OutOfMemoryError exception) {
                 Throwable cause = rootCause(exception);
                 if (!isFatal(exception)) throw exception;
                 quarantine(world, levelRenderer, RELOAD_GENERATION.get());
@@ -164,7 +164,7 @@ public final class RoxyVoxyRendererReloadCompat {
                     return true;
                 }
             }
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError | OutOfMemoryError exception) {
             Throwable cause = rootCause(exception);
             if (isFatal(exception)) {
                 if (world != null && currentLevelRenderer == levelRenderer) {
@@ -215,7 +215,7 @@ public final class RoxyVoxyRendererReloadCompat {
                 } else {
                     LOGGER.warn("Applied deferred Voxy renderer reload after the maximum stabilization wait elapsed");
                 }
-            } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError | OutOfMemoryError exception) {
                 Throwable cause = rootCause(exception);
                 if (isFatal(exception)) {
                     quarantine(pending, cause);
@@ -224,7 +224,7 @@ public final class RoxyVoxyRendererReloadCompat {
                 try {
                     Object renderer = pending.getRenderSystem.invoke(expectedLevelRenderer);
                     if (renderer == null || renderer == pending.renderer.get()) restorePending(pending);
-                } catch (ReflectiveOperationException | RuntimeException | LinkageError inspectionFailure) {
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError | OutOfMemoryError inspectionFailure) {
                     exception.addSuppressed(inspectionFailure);
                     Throwable inspectionCause = rootCause(inspectionFailure);
                     if (isFatal(inspectionFailure)) quarantine(pending, inspectionCause);
@@ -236,7 +236,7 @@ public final class RoxyVoxyRendererReloadCompat {
                     LOGGER.warn("Unable to apply deferred Voxy renderer reload", cause);
                 }
             }
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError | OutOfMemoryError exception) {
             Throwable cause = rootCause(exception);
             if (isFatal(exception)) {
                 quarantine(pending, cause);
@@ -262,6 +262,7 @@ public final class RoxyVoxyRendererReloadCompat {
             if (world != null && world == expectedWorld && levelRenderer == expectedLevelRenderer
                     && pending.generation == RELOAD_GENERATION.get()
                     && !isQuarantined(world, levelRenderer)) {
+                long now = System.nanoTime();
                 PENDING.compareAndSet(null, new PendingReload(
                         expectedLevelRenderer,
                         world,
@@ -270,11 +271,11 @@ public final class RoxyVoxyRendererReloadCompat {
                         pending.createRenderer,
                         pending.getRenderSystem,
                         pending.generation,
-                        pending.firstRequestedAtNanos,
-                        System.nanoTime()
+                        now,
+                        now
                 ));
             }
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError | OutOfMemoryError exception) {
             logFailure("Unable to restore a deferred Voxy renderer reload", rootCause(exception));
         }
     }
@@ -345,7 +346,7 @@ public final class RoxyVoxyRendererReloadCompat {
     private static boolean isFatal(Throwable failure) {
         Set<Throwable> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Throwable current = failure; current != null && seen.add(current); current = current.getCause()) {
-            if (current instanceof LinkageError) return true;
+            if (current instanceof LinkageError || current instanceof VirtualMachineError) return true;
             String name = current.getClass().getName();
             if (name.equals("org.spongepowered.asm.mixin.transformer.throwables.MixinTransformerError")
                     || name.equals("org.spongepowered.asm.mixin.transformer.throwables.MixinApplyError")
@@ -367,7 +368,7 @@ public final class RoxyVoxyRendererReloadCompat {
             );
             accessors = current;
             return current;
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError | OutOfMemoryError exception) {
             if (!accessorsFailureLogged) {
                 accessorsFailureLogged = true;
                 LOGGER.warn("Roxy could not resolve Minecraft's renderer reload bridge", exception);

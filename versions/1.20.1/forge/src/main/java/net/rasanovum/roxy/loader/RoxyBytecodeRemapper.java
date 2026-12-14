@@ -326,6 +326,7 @@ public final class RoxyBytecodeRemapper {
         output = patchLoginSessionHook(output);
         output = patchFabricMetadata ? patchFabricMetadataAccess(output) : output;
         output = RoxyInstanceLockPatch.patch(output);
+        output = RoxyIrisSamplerPatch.patch(output);
         output = patchThirdPartyCompat(output);
         return patchJava17Api(relocateEmbeddium(patchStairModelAccess(patchEmbeddiumColorMixer(output))));
     }
@@ -1387,10 +1388,14 @@ public final class RoxyBytecodeRemapper {
                             super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, MINECRAFT, "isConnectedToRealms", "()Z", false);
                         } else if (opcode == Opcodes.INVOKESTATIC && owner.equals(RESOURCE_LOCATION)
                                 && name.equals("method_60654") && descriptor.equals("(Ljava/lang/String;)L" + RESOURCE_LOCATION + ";")) {
-                            super.visitMethodInsn(opcode, owner, "parse", descriptor, false);
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, "net/rasanovum/roxy/bridge/RoxyResourceBridge",
+                                    "parse", "(Ljava/lang/String;)Ljava/lang/Object;", false);
+                            super.visitTypeInsn(Opcodes.CHECKCAST, RESOURCE_LOCATION);
                         } else if (opcode == Opcodes.INVOKESTATIC && owner.equals(RESOURCE_LOCATION)
                                 && name.equals("method_60655") && descriptor.equals("(Ljava/lang/String;Ljava/lang/String;)L" + RESOURCE_LOCATION + ";")) {
-                            super.visitMethodInsn(opcode, owner, "fromNamespaceAndPath", descriptor, false);
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, "net/rasanovum/roxy/bridge/RoxyResourceBridge",
+                                    "create", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/Object;", false);
+                            super.visitTypeInsn(Opcodes.CHECKCAST, RESOURCE_LOCATION);
                         } else if (opcode == Opcodes.INVOKESTATIC && owner.equals("net/minecraft/nbt/NbtAccounter")
                                 && name.equals("method_53898") && descriptor.equals("()Lnet/minecraft/nbt/NbtAccounter;")) {
                             super.visitFieldInsn(Opcodes.GETSTATIC, owner, "UNLIMITED", "Lnet/minecraft/nbt/NbtAccounter;");

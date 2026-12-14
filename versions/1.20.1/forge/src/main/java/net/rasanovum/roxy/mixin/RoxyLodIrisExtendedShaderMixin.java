@@ -29,7 +29,7 @@ public abstract class RoxyLodIrisExtendedShaderMixin {
         original.call(creator, samplers, images);
     }
 
-    @Inject(method = "apply", at = @At("RETURN"), require = 0)
+    @Inject(method = {"apply", "m_173363_"}, at = @At("RETURN"), require = 0)
     private void roxy$applyOcclusionUniforms(CallbackInfo callbackInfo) {
         RoxyLodEntityOcclusion.applyUniforms(this);
     }

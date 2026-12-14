@@ -36,6 +36,7 @@ public final class RoxyVoxyIngestSnapshotMixin {
             remap = false
     )
     private LevelChunkSection roxy$snapshotSection(LevelChunkSection section) {
+        if (section == null) return null;
         return new LevelChunkSection(section.getStates().copy(), copyBiomes(section.getBiomes()));
     }
 

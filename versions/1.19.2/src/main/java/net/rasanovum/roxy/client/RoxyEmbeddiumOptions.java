@@ -143,7 +143,7 @@ public final class RoxyEmbeddiumOptions {
                             if (key.equals("subDivisionSize")) data.set(key, Float.valueOf(value.floatValue()));
                             else data.set(key, value);
                         },
-                        data -> ((Number) data.get(key)).intValue())
+                        data -> clampSlider(((Number) data.get(key)).intValue(), min, max, step))
                 .setControl(value -> new SliderControl(value, min, max, step, ControlValueFormatter.number()));
         return option.build();
     }
@@ -153,9 +153,14 @@ public final class RoxyEmbeddiumOptions {
                 .setName(Component.literal("Render distance (chunks)"))
                 .setTooltip(Component.literal("Render distance in chunks"))
                 .setBinding((data, value) -> data.set("sectionRenderDistance", value / 32.0F),
-                        data -> Math.round(((Number) data.get("sectionRenderDistance")).floatValue() * 32))
+                        data -> clampSlider(Math.round(((Number) data.get("sectionRenderDistance")).floatValue() * 32), 20, 2048, 2))
                 .setControl(value -> new SliderControl(value, 20, 2048, 2, ControlValueFormatter.number()));
         return option.build();
+    }
+
+    private static int clampSlider(int value, int min, int max, int step) {
+        int clamped = Math.max(min, Math.min(max, value));
+        return step <= 1 ? clamped : min + ((clamped - min) / step) * step;
     }
 
     private static OptionImpl<VoxyData, SsaoMode> enumOption(VoxyStorage storage) {

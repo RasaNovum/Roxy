@@ -46,6 +46,12 @@ public final class RoxyWeatherFog {
         return new RoxyFogRange(start, end);
     }
 
+    public void reset() {
+        world = new WeakReference<>(null);
+        lastTick = Double.NaN;
+        rollIn = 0;
+    }
+
     private static float unit(float value) {
         return Float.isFinite(value) ? Math.max(0, Math.min(1, value)) : 0;
     }

@@ -7,22 +7,25 @@ import me.jellysquid.mods.sodium.client.render.SodiumWorldRenderer;
 import me.jellysquid.mods.sodium.client.render.chunk.RenderSectionManager;
 import net.minecraft.core.SectionPos;
 
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 public final class RoxyChunkBoundaryMask {
-    private static Field managerField;
+    private static volatile Field managerField;
     private final Object renderer;
     private final Long2IntOpenHashMap positions;
     private final LongOpenHashSet additions;
     private final LongOpenHashSet removals;
     private final LongOpenHashSet visible = new LongOpenHashSet();
     private final LongArrayList obsolete = new LongArrayList();
-    private final Method addPosition;
-    private final Method removePosition;
+    private final MethodHandle addPosition;
+    private final MethodHandle removePosition;
     private final float clearDepth;
     private Field depthBuffer;
-    private Method clearBuffer;
+    private MethodHandle clearBuffer;
 
     public RoxyChunkBoundaryMask(Object renderer) {
         this.renderer = renderer;
@@ -31,10 +34,15 @@ public final class RoxyChunkBoundaryMask {
             positions = (Long2IntOpenHashMap) field(type, "chunk2idx").get(renderer);
             additions = (LongOpenHashSet) field(type, "addQueue").get(renderer);
             removals = (LongOpenHashSet) field(type, "remQueue").get(renderer);
-            addPosition = type.getDeclaredMethod("_addPos", long.class);
-            removePosition = type.getDeclaredMethod("_remPos", long.class);
-            addPosition.setAccessible(true);
-            removePosition.setAccessible(true);
+            MethodHandles.Lookup lookup = MethodHandles.lookup();
+            Method addMethod = type.getDeclaredMethod("_addPos", long.class);
+            Method removeMethod = type.getDeclaredMethod("_remPos", long.class);
+            addMethod.setAccessible(true);
+            removeMethod.setAccessible(true);
+            addPosition = lookup.unreflect(addMethod)
+                    .asType(MethodType.methodType(void.class, Object.class, long.class));
+            removePosition = lookup.unreflect(removeMethod)
+                    .asType(MethodType.methodType(void.class, Object.class, long.class));
             Object properties = field(type, "properties").get(renderer);
             clearDepth = (float) properties.getClass().getMethod("inverseClearDepth").invoke(properties);
         } catch (ReflectiveOperationException exception) {
@@ -45,9 +53,13 @@ public final class RoxyChunkBoundaryMask {
     public void sync(Object viewport) {
         try {
             visible.clear();
-            if (managerField == null) managerField = field(SodiumWorldRenderer.class, "renderSectionManager");
+            Field field = managerField;
+            if (field == null) {
+                field = field(SodiumWorldRenderer.class, "renderSectionManager");
+                managerField = field;
+            }
             SodiumWorldRenderer sodium = SodiumWorldRenderer.instanceNullable();
-            RenderSectionManager manager = sodium == null ? null : (RenderSectionManager) managerField.get(sodium);
+            RenderSectionManager manager = sodium == null ? null : (RenderSectionManager) field.get(sodium);
             if (manager != null) {
                 var lists = manager.getRenderLists().iterator(false);
                 while (lists.hasNext()) {
@@ -64,12 +76,14 @@ public final class RoxyChunkBoundaryMask {
                 }
             }
             applyVisible(viewport);
-        } catch (ReflectiveOperationException exception) {
-            throw new IllegalStateException("Unable to synchronize Voxy's visible chunk boundary", exception);
+        } catch (Error error) {
+            throw error;
+        } catch (Throwable throwable) {
+            throw new IllegalStateException("Unable to synchronize Voxy's visible chunk boundary", throwable);
         }
     }
 
-    private void applyVisible(Object viewport) throws ReflectiveOperationException {
+    private void applyVisible(Object viewport) throws Throwable {
         additions.clear();
         removals.clear();
         if (positions.size() == visible.size() && containsEveryVisiblePosition()) {
@@ -83,12 +97,12 @@ public final class RoxyChunkBoundaryMask {
             if (!visible.contains(position)) obsolete.add(position);
         }
         for (int index = 0; index < obsolete.size(); index++) {
-            removePosition.invoke(renderer, obsolete.getLong(index));
+            removePosition.invokeExact(renderer, obsolete.getLong(index));
         }
         var added = visible.iterator();
         while (added.hasNext()) {
             long position = added.nextLong();
-            if (!positions.containsKey(position)) addPosition.invoke(renderer, position);
+            if (!positions.containsKey(position)) addPosition.invokeExact(renderer, position);
         }
         clearDepthIfEmpty(viewport);
     }
@@ -101,16 +115,21 @@ public final class RoxyChunkBoundaryMask {
         return true;
     }
 
-    private void clearDepthIfEmpty(Object viewport) throws ReflectiveOperationException {
+    private void clearDepthIfEmpty(Object viewport) throws Throwable {
         if (positions.isEmpty()) {
             if (depthBuffer == null) {
                 depthBuffer = field(viewport.getClass(), "depthBoundingBuffer");
-                clearBuffer = depthBuffer.getType().getMethod("clear", float.class);
+                Method method = depthBuffer.getType().getMethod("clear", float.class);
+                method.trySetAccessible();
+                clearBuffer = MethodHandles.lookup().unreflect(method)
+                        .asType(MethodType.methodType(void.class, Object.class, float.class));
             }
-            clearBuffer.invoke(depthBuffer.get(viewport), clearDepth);
+            Object buffer = depthBuffer.get(viewport);
+            if (buffer != null) {
+                clearBuffer.invokeExact(buffer, clearDepth);
+            }
         }
     }
-
 
     private static Field field(Class<?> type, String name) {
         for (Class<?> current = type; current != null; current = current.getSuperclass()) {

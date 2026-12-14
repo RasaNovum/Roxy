@@ -162,10 +162,26 @@ public final class RoxyTfcAdapter {
         if (TfcCompatConfig.enabled()) {
             RoxyTfcBackfill.tick();
             long[] time = calendarSnapshot();
-            if (time != null) RoxyTfcTerrainRefresh.tick(clientLevel(), time[0], time[1]);
+            Object level = clientLevel();
+            if (time != null && isOverworldClimate(level)) {
+                RoxyTfcTerrainRefresh.tick(level, time[0], time[1]);
+            } else {
+                RoxyTfcTerrainRefresh.disable();
+            }
         } else {
             RoxyTfcBackfill.disable();
             RoxyTfcTerrainRefresh.disable();
+        }
+    }
+
+    private static boolean isOverworldClimate(Object level) {
+        if (level == null || !available()) return false;
+        try {
+            Object model = climateModel.invoke(null, level);
+            return model != null && model.getClass() == overworldClimate;
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+            warn(failure);
+            return false;
         }
     }
     public static int pendingClimate() {

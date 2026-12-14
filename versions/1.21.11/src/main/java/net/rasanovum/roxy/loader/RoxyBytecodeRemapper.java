@@ -1,6 +1,7 @@
 package net.rasanovum.roxy.loader;
 
 import net.rasanovum.roxy.core.RoxyInstanceLockPatch;
+import net.rasanovum.roxy.core.RoxyIrisSamplerPatch;
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -53,12 +54,12 @@ public final class RoxyBytecodeRemapper {
         RoxyRemapper remapper = new RoxyRemapper(mappings, sourceClass, metadata);
         ClassWriter writer = new ClassWriter(reader, 0);
         reader.accept(new RoxyClassRemapper(writer, remapper, metadata), 0);
-        return RoxyInstanceLockPatch.patch(RoxyFramebufferResizePatch.patchNormalRenderPipeline(
+        return RoxyIrisSamplerPatch.patch(RoxyInstanceLockPatch.patch(RoxyFramebufferResizePatch.patchNormalRenderPipeline(
                 patchVoxyModelColorGetter(patchVoxyMissingStates(patchNeoForgeColorMapAccess(
                         patchMacOSGraphicsGuard(patchVoxyJomlMemoryAccess(
                                 patchNeoForgeGpuTextureCasts(patchClasspathDirectoryScan(writer.toByteArray()))))
                 )))
-        ));
+        )));
     }
 
     private static byte[] patchVoxyModelColorGetter(byte[] input) {

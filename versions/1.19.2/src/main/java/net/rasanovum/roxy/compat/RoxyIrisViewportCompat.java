@@ -43,8 +43,10 @@ public final class RoxyIrisViewportCompat {
         }
 
         Object captured = null;
+        int[] savedViewport = null;
         try {
             if (!Boolean.TRUE.equals(current.shaderPackEnabled.invoke(null))) return;
+            if (current.shadowActive != null && Boolean.TRUE.equals(current.shadowActive.invoke(null))) return;
 
             Class<?> matrixType = current.matricesConstructor.getParameterTypes()[0];
             Object matrices = current.matricesConstructor.newInstance(
@@ -63,6 +65,9 @@ public final class RoxyIrisViewportCompat {
             Object renderer = getRenderSystem.invoke(levelRenderer);
             if (renderer != null) {
                 int[] dimensions = getMainTargetDimensions(levelRenderer.getClass().getClassLoader());
+                if (dimensions[0] <= 0 || dimensions[1] <= 0) return;
+                savedViewport = new int[4];
+                GL11.glGetIntegerv(GL11.GL_VIEWPORT, savedViewport);
                 GL11.glViewport(0, 0, dimensions[0], dimensions[1]);
                 Object viewport = current.apply.invoke(captured, renderer);
                 if (viewport != null) capturedViewportReady = true;
@@ -77,6 +82,9 @@ public final class RoxyIrisViewportCompat {
                 LOGGER.warn("Roxy could not apply Voxy's Iris viewport bridge", exception);
             }
         } finally {
+            if (savedViewport != null) {
+                GL11.glViewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
+            }
             if (captured != null) {
                 try {
                     current.capturedViewport.set(null, null);
@@ -116,8 +124,14 @@ public final class RoxyIrisViewportCompat {
 
             Constructor<?> matricesConstructor = findMatricesConstructor(matrices);
             Constructor<?> capturedConstructor = findCapturedConstructor(captured, matrices);
+            Method shadowActive = null;
+            try {
+                shadowActive = irisUtil.getMethod("irisShadowActive");
+            } catch (NoSuchMethodException ignored) {
+            }
             current = new Accessors(
                     irisUtil.getMethod("irisShaderPackEnabled"),
+                    shadowActive,
                     irisUtil.getField("CAPTURED_VIEWPORT_PARAMETERS"),
                     matricesConstructor,
                     capturedConstructor,
@@ -199,6 +213,7 @@ public final class RoxyIrisViewportCompat {
 
     private record Accessors(
             Method shaderPackEnabled,
+            Method shadowActive,
             Field capturedViewport,
             Constructor<?> matricesConstructor,
             Constructor<?> capturedConstructor,

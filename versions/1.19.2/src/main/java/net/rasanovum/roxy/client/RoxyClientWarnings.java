@@ -214,9 +214,9 @@ public final class RoxyClientWarnings {
                 Path fileName = source.getFileName();
                 if (fileName != null) {
                     String name = fileName.toString();
-                    int marker = name.indexOf("-NeoForge-");
+                    int marker = name.indexOf("-Forge-");
                     if (marker >= 0 && name.endsWith(".jar")) {
-                        return name.substring(marker + "-NeoForge-".length(), name.length() - 4);
+                        return name.substring(marker + "-Forge-".length(), name.length() - 4);
                     }
                 }
             }

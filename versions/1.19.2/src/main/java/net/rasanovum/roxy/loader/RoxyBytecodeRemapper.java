@@ -328,6 +328,7 @@ public final class RoxyBytecodeRemapper {
         output = patchVoxyJomlMemoryAccess(output);
         output = patchFabricMetadata ? patchFabricMetadataAccess(output) : output;
         output = RoxyInstanceLockPatch.patch(output);
+        output = RoxyIrisSamplerPatch.patch(output);
         output = patchThirdPartyCompat(output);
         return relocateFabricLoaderApi(patchJava17Api(relocateEmbeddium(patchLegacyEmbeddium(patchStairModelAccess(patchEmbeddiumColorMixer(output))))));
     }
@@ -1843,7 +1844,9 @@ public final class RoxyBytecodeRemapper {
                             super.visitMethodInsn(Opcodes.INVOKEVIRTUAL, MINECRAFT, "isConnectedToRealms", "()Z", false);
                         } else if (opcode == Opcodes.INVOKESTATIC && owner.equals(RESOURCE_LOCATION)
                                 && name.equals("method_60654") && descriptor.equals("(Ljava/lang/String;)L" + RESOURCE_LOCATION + ";")) {
-                            super.visitMethodInsn(opcode, owner, "parse", descriptor, false);
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC, "net/rasanovum/roxy/bridge/RoxyResourceBridge",
+                                    "parse", "(Ljava/lang/String;)Ljava/lang/Object;", false);
+                            super.visitTypeInsn(Opcodes.CHECKCAST, RESOURCE_LOCATION);
                         } else if (opcode == Opcodes.INVOKESTATIC && owner.equals(RESOURCE_LOCATION)
                                 && name.equals("method_60655") && descriptor.equals("(Ljava/lang/String;Ljava/lang/String;)L" + RESOURCE_LOCATION + ";")) {
                             super.visitMethodInsn(Opcodes.INVOKESTATIC, "net/rasanovum/roxy/bridge/RoxyResourceBridge",

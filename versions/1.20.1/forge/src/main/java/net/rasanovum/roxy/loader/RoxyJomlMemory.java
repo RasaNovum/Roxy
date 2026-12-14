@@ -17,7 +17,7 @@ import org.lwjgl.system.MemoryUtil;
 import java.util.Locale;
 
 public final class RoxyJomlMemory {
-    private static final boolean MACOS = isMacOS();
+    private static volatile boolean fallback = isMacOS() || Boolean.getBoolean("joml.nounsafe");
 
     private RoxyJomlMemory() {
     }
@@ -28,7 +28,13 @@ public final class RoxyJomlMemory {
     }
 
     public static Matrix4fc writeToAddress(Matrix4f value, long address) {
-        if (!MACOS) return value.getToAddress(address);
+        if (!fallback) {
+            try {
+                return value.getToAddress(address);
+            } catch (UnsupportedOperationException ignored) {
+                fallback = true;
+            }
+        }
         requireAddress(address);
         MemoryUtil.memPutFloat(address, value.m00());
         MemoryUtil.memPutFloat(address + 4, value.m01());
@@ -50,7 +56,13 @@ public final class RoxyJomlMemory {
     }
 
     public static Vector4fc writeToAddress(Vector4f value, long address) {
-        if (!MACOS) return value.getToAddress(address);
+        if (!fallback) {
+            try {
+                return value.getToAddress(address);
+            } catch (UnsupportedOperationException ignored) {
+                fallback = true;
+            }
+        }
         requireAddress(address);
         MemoryUtil.memPutFloat(address, value.x());
         MemoryUtil.memPutFloat(address + 4, value.y());
@@ -60,14 +72,26 @@ public final class RoxyJomlMemory {
     }
 
     public static Vector4f readFromAddress(Vector4f value, long address) {
-        if (!MACOS) return value.setFromAddress(address);
+        if (!fallback) {
+            try {
+                return value.setFromAddress(address);
+            } catch (UnsupportedOperationException ignored) {
+                fallback = true;
+            }
+        }
         requireAddress(address);
         return value.set(MemoryUtil.memGetFloat(address), MemoryUtil.memGetFloat(address + 4),
                 MemoryUtil.memGetFloat(address + 8), MemoryUtil.memGetFloat(address + 12));
     }
 
     public static Vector3fc writeToAddress(Vector3f value, long address) {
-        if (!MACOS) return value.getToAddress(address);
+        if (!fallback) {
+            try {
+                return value.getToAddress(address);
+            } catch (UnsupportedOperationException ignored) {
+                fallback = true;
+            }
+        }
         requireAddress(address);
         MemoryUtil.memPutFloat(address, value.x());
         MemoryUtil.memPutFloat(address + 4, value.y());
@@ -76,14 +100,26 @@ public final class RoxyJomlMemory {
     }
 
     public static Vector3f readFromAddress(Vector3f value, long address) {
-        if (!MACOS) return value.setFromAddress(address);
+        if (!fallback) {
+            try {
+                return value.setFromAddress(address);
+            } catch (UnsupportedOperationException ignored) {
+                fallback = true;
+            }
+        }
         requireAddress(address);
         return value.set(MemoryUtil.memGetFloat(address), MemoryUtil.memGetFloat(address + 4),
                 MemoryUtil.memGetFloat(address + 8));
     }
 
     public static Vector3ic writeToAddress(Vector3i value, long address) {
-        if (!MACOS) return value.getToAddress(address);
+        if (!fallback) {
+            try {
+                return value.getToAddress(address);
+            } catch (UnsupportedOperationException ignored) {
+                fallback = true;
+            }
+        }
         requireAddress(address);
         MemoryUtil.memPutInt(address, value.x());
         MemoryUtil.memPutInt(address + 4, value.y());
@@ -92,7 +128,13 @@ public final class RoxyJomlMemory {
     }
 
     public static Vector2fc writeToAddress(Vector2f value, long address) {
-        if (!MACOS) return value.getToAddress(address);
+        if (!fallback) {
+            try {
+                return value.getToAddress(address);
+            } catch (UnsupportedOperationException ignored) {
+                fallback = true;
+            }
+        }
         requireAddress(address);
         MemoryUtil.memPutFloat(address, value.x());
         MemoryUtil.memPutFloat(address + 4, value.y());
@@ -100,7 +142,13 @@ public final class RoxyJomlMemory {
     }
 
     public static Vector2ic writeToAddress(Vector2i value, long address) {
-        if (!MACOS) return value.getToAddress(address);
+        if (!fallback) {
+            try {
+                return value.getToAddress(address);
+            } catch (UnsupportedOperationException ignored) {
+                fallback = true;
+            }
+        }
         requireAddress(address);
         MemoryUtil.memPutInt(address, value.x());
         MemoryUtil.memPutInt(address + 4, value.y());

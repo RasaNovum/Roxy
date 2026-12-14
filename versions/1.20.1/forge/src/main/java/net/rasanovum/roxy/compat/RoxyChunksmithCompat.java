@@ -3,6 +3,7 @@ package net.rasanovum.roxy.compat;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -16,9 +17,10 @@ public final class RoxyChunksmithCompat {
     private static final long RENDERER_READY_TIMEOUT_MILLIS = 60_000L;
     private static final Logger LOGGER = LoggerFactory.getLogger("Roxy");
     private static final AtomicBoolean AVAILABILITY_FAILURE_LOGGED = new AtomicBoolean();
+    private static final AtomicBoolean CHUNKY_FAILURE_LOGGED = new AtomicBoolean();
     private static final Object RENDERER_READY_LOCK = new Object();
     private static volatile Methods methods;
-    private static volatile Object readyRenderer;
+    private static volatile WeakReference<Object> readyRenderer = new WeakReference<>(null);
 
     private RoxyChunksmithCompat() {
     }
@@ -105,17 +107,24 @@ public final class RoxyChunksmithCompat {
     }
 
     public static void ingestChunkyChunk(Object chunkyWorld, int chunkX, int chunkZ) {
+        if (chunkyWorld == null) return;
         try {
             Field worldField = chunkyWorld.getClass().getDeclaredField("world");
             worldField.setAccessible(true);
             Object level = worldField.get(chunkyWorld);
+            if (level == null) return;
             Method getServer = level.getClass().getMethod("getServer");
             Object server = getServer.invoke(level);
+            if (server == null) return;
             Method execute = server.getClass().getMethod("execute", Runnable.class);
             execute.invoke(server, (Runnable) () -> {
                 try {
-                    Method getChunk = level.getClass().getMethod("getChunk", int.class, int.class);
-                    Object chunk = getChunk.invoke(level, chunkX, chunkZ);
+                    Method getChunkSource = level.getClass().getMethod("getChunkSource");
+                    Object chunkSource = getChunkSource.invoke(level);
+                    if (chunkSource == null) return;
+                    Method getChunkNow = chunkSource.getClass().getMethod("getChunkNow", int.class, int.class);
+                    Object chunk = getChunkNow.invoke(chunkSource, chunkX, chunkZ);
+                    if (chunk == null) return;
                     ClassLoader loader = chunkyWorld.getClass().getClassLoader();
                     Class<?> ingestService = Class.forName(
                             "me.cortex.voxy.common.world.service.VoxelIngestService",
@@ -128,12 +137,16 @@ public final class RoxyChunksmithCompat {
                             loader
                     );
                     ingestService.getMethod("tryAutoIngestChunk", levelChunk).invoke(null, chunk);
-                } catch (ReflectiveOperationException | LinkageError exception) {
-                    throw new IllegalStateException("Roxy could not feed a Chunky chunk into Voxy", unwrap(exception));
+                } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+                    if (CHUNKY_FAILURE_LOGGED.compareAndSet(false, true)) {
+                        LOGGER.warn("Roxy could not feed a Chunky chunk into Voxy", unwrap(exception));
+                    }
                 }
             });
-        } catch (ReflectiveOperationException | LinkageError exception) {
-            throw new IllegalStateException("Roxy could not access Chunky's NeoForge world", unwrap(exception));
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+            if (CHUNKY_FAILURE_LOGGED.compareAndSet(false, true)) {
+                LOGGER.warn("Roxy could not access Chunky's Forge world", unwrap(exception));
+            }
         }
     }
 
@@ -166,12 +179,12 @@ public final class RoxyChunksmithCompat {
         Object minecraft = resolved.minecraftInstance.invoke(null);
         Object levelRenderer = resolved.levelRenderer.get(minecraft);
         Object renderer = resolved.getRenderSystem.invoke(levelRenderer);
-        if (renderer == null || renderer == readyRenderer) {
+        if (renderer == null || renderer == readyRenderer.get()) {
             return;
         }
 
         synchronized (RENDERER_READY_LOCK) {
-            if (renderer == readyRenderer) {
+            if (renderer == readyRenderer.get()) {
                 return;
             }
 
@@ -201,7 +214,7 @@ public final class RoxyChunksmithCompat {
                         || !(boolean) resolved.modelQueuesEmpty.invoke(modelService);
                 if (!busy && System.currentTimeMillis() >= earliestReady) {
                     if (++idlePolls >= 10) {
-                        readyRenderer = renderer;
+                        readyRenderer = new WeakReference<>(renderer);
                         return;
                     }
                 } else {
@@ -211,7 +224,7 @@ public final class RoxyChunksmithCompat {
             }
 
             LOGGER.warn("Roxy timed out waiting for Voxy's initial renderer work before Chunksmith injection");
-            readyRenderer = renderer;
+            readyRenderer = new WeakReference<>(renderer);
         }
     }
 

@@ -23,12 +23,13 @@ public final class RoxyFogRendererMixin {
         float start = RenderSystem.getShaderFogStart();
         float end = RenderSystem.getShaderFogEnd();
         FogShape shape = RenderSystem.getShaderFogShape();
+        int shapeOrdinal = shape == null ? FogShape.CYLINDER.ordinal() : shape.ordinal();
         boolean statusFog = camera.getEntity() instanceof LivingEntity entity
                 && (entity.hasEffect(MobEffects.BLINDNESS) || entity.hasEffect(MobEffects.DARKNESS));
         var level = net.minecraft.client.Minecraft.getInstance().level;
         RoxyVoxyFogPatch.apply(fogMode, camera.getFluidInCamera() == FogType.NONE && !thickFog && !statusFog,
-                viewDistance, start, end, shape.ordinal(), RenderSystem.getShaderFogStart(),
-                RenderSystem.getShaderFogEnd(), RenderSystem.getShaderFogShape().ordinal(), level,
+                viewDistance, start, end, shapeOrdinal, start,
+                end, shapeOrdinal, level,
                 level == null ? 0 : level.getGameTime() + (double) tickDelta,
                 level == null ? 0 : level.getRainLevel(tickDelta),
                 level == null ? 0 : level.getThunderLevel(tickDelta), tickDelta);

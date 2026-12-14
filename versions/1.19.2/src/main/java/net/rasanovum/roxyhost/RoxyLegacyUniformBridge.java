@@ -20,7 +20,7 @@ public final class RoxyLegacyUniformBridge {
     public static void beginCameraUniformUpdate() {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null || minecraft.gameRenderer == null || minecraft.getCameraEntity() == null) {
-            throw new IllegalStateException("Roxy could not capture the active camera for Voxy shader uniforms");
+            return;
         }
         Vec3 camera = minecraft.gameRenderer.getMainCamera().getPosition();
         CAMERA_POSITION.update(minecraft.level, minecraft.getCameraEntity(), camera.x, camera.y, camera.z);
@@ -95,9 +95,12 @@ public final class RoxyLegacyUniformBridge {
             Supplier<Vector3f> value = () -> {
                 try {
                     Minecraft minecraft = Minecraft.getInstance();
+                    var entity = minecraft.getCameraEntity();
+                    if (entity == null || minecraft.gameRenderer == null) {
+                        return new Vector3f();
+                    }
                     Vec3 camera = minecraft.gameRenderer.getMainCamera().getPosition();
-                    Vec3 eye = java.util.Objects.requireNonNull(minecraft.getCameraEntity())
-                            .getEyePosition(((Number) tickDelta.invoke(state)).floatValue());
+                    Vec3 eye = entity.getEyePosition(((Number) tickDelta.invoke(state)).floatValue());
                     return new Vector3f((float) (camera.x - eye.x), (float) (camera.y - eye.y), (float) (camera.z - eye.z));
                 } catch (ReflectiveOperationException exception) {
                     throw new IllegalStateException("Roxy could not read the Oculus frame tick delta", exception);

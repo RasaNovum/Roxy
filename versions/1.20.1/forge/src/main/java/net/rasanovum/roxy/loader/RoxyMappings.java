@@ -583,7 +583,7 @@ public final class RoxyMappings {
                         members.add(new TinyMember(
                                 parts[0].equals("FIELD"),
                                 officialOwnerForMember,
-                                intermediaryOwnerForMember == null ? "" : intermediaryOwnerForMember,
+                                intermediaryOwnerForMember == null ? owner : intermediaryOwnerForMember,
                                 parts[2],
                                 parts[3],
                                 parts[4]

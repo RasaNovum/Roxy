@@ -60,7 +60,7 @@ public final class RoxyModelTintBridge {
             return Proxy.newProxyInstance(loader, new Class<?>[]{type}, (proxy, method, args) -> {
                 boolean isGetColor = net.rasanovum.roxy.loader.RoxyMappings.runtimeMethodMatches(method, "getColor")
                         && args != null && args.length == 4;
-                if (isGetColor) {
+                if (isGetColor && args[0] != null) {
                     TintPlan plan = PLANS.get(args[0]);
                     if (plan != null && plan.biomeIndex >= 0) args[3] = plan.biomeIndex;
                 }
@@ -97,21 +97,31 @@ public final class RoxyModelTintBridge {
         return (abgr & 0xFF000000) | red | green << 8 | blue << 16;
     }
 
-    private static Tint inspectTint(Object state, int index) throws ReflectiveOperationException {
-        ClassLoader loader = state.getClass().getClassLoader();
-        Class<?> stateType = Class.forName("net.minecraft.world.level.block.state.BlockState", false, loader);
-        Class<?> levelType = Class.forName("net.minecraft.world.level.BlockAndTintGetter", false, loader);
-        Class<?> posType = Class.forName("net.minecraft.core.BlockPos", false, loader);
-        Class<?> minecraft = Class.forName("net.minecraft.client.Minecraft", false, loader);
-        Object colours = minecraft.getMethod("getBlockColors").invoke(minecraft.getMethod("getInstance").invoke(null));
-        Class<?> probeType = Class.forName("me.cortex.voxy.client.core.model.ModelFactory$3", false, loader);
-        Constructor<?> constructor = probeType.getDeclaredConstructor(boolean[].class, stateType);
-        constructor.setAccessible(true);
+    private static Tint inspectTint(Object state, int index) {
         boolean[] dependent = {false};
-        Object probe = constructor.newInstance(dependent, state);
-        Method getColor = colours.getClass().getMethod("getColor", stateType, levelType, posType, int.class);
-        int colour = (int) getColor.invoke(colours, state, probe, posType.getField("ZERO").get(null), index);
-        return new Tint(colour, dependent[0]);
+        try {
+            ClassLoader loader = state.getClass().getClassLoader();
+            Class<?> stateType = Class.forName("net.minecraft.world.level.block.state.BlockState", false, loader);
+            Class<?> levelType = Class.forName("net.minecraft.world.level.BlockAndTintGetter", false, loader);
+            Class<?> posType = Class.forName("net.minecraft.core.BlockPos", false, loader);
+            Class<?> minecraft = Class.forName("net.minecraft.client.Minecraft", false, loader);
+            Object colours = minecraft.getMethod("getBlockColors").invoke(minecraft.getMethod("getInstance").invoke(null));
+            Class<?> probeType = Class.forName("me.cortex.voxy.client.core.model.ModelFactory$3", false, loader);
+            Constructor<?> constructor = probeType.getDeclaredConstructor(boolean[].class, stateType);
+            constructor.setAccessible(true);
+            Object probe = constructor.newInstance(dependent, state);
+            Method getColor = colours.getClass().getMethod("getColor", stateType, levelType, posType, int.class);
+            int colour = (int) getColor.invoke(colours, state, probe, posType.getField("ZERO").get(null), index);
+            return new Tint(colour, dependent[0]);
+        } catch (Error error) {
+            throw error;
+        } catch (Throwable throwable) {
+            if (!tintFailureLogged) {
+                tintFailureLogged = true;
+                LOGGER.warn("Unable to inspect tint color for {} (index {}); falling back to untinted", state, index, throwable);
+            }
+            return new Tint(-1, dependent[0]);
+        }
     }
 
     private static final class TintPlan {

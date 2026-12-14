@@ -29,7 +29,7 @@ plugins {
 }
 
 group = "net.rasanovum"
-version = "0.5.0-d-6"
+version = "0.5.0-d-7"
 
 val roxyTestWorld = providers.gradleProperty("roxyTestWorld")
 val roxyGlaJar = providers.gradleProperty("roxyGlaJar").map { file(it) }
@@ -187,6 +187,7 @@ prism {
     maven("Rosetta", "https://raw.githubusercontent.com/Rasa-Novum/Rosetta_Library/maven/")
 
     version("1.21.11") {
+        javaVersion = 21
         neoforge {
             loaderVersion = "21.11.44"
 
@@ -759,6 +760,47 @@ fun Project.configureFabricRoxyTarget(mcVersion: String) {
             dependsOn(coreProject.tasks.named("classes"))
             from(coreMainOutput)
         }
+
+        tasks.matching { it.name == "remapJar" }.configureEach {
+            doLast {
+                val jarFile = outputs.files.files.firstOrNull { it.isFile && it.name.endsWith(".jar") } ?: return@doLast
+                val needsFix = ZipFile(jarFile).use { zip ->
+                    val entry = zip.getEntry("META-INF/MANIFEST.MF") ?: return@use false
+                    val text = zip.getInputStream(entry).bufferedReader(Charsets.UTF_8).readText()
+                    text.contains("Fabric-Minecraft-Version:") && !text.contains("Fabric-Minecraft-Version: $mcVersion")
+                }
+                if (!needsFix) return@doLast
+                val temp = File(jarFile.parentFile, jarFile.name + ".tmp")
+                ZipFile(jarFile).use { zip ->
+                    ZipOutputStream(temp.outputStream()).use { out ->
+                        val entries = zip.entries()
+                        while (entries.hasMoreElements()) {
+                            val entry = entries.nextElement()
+                            val next = ZipEntry(entry.name)
+                            if (entry.time >= 0) next.time = entry.time
+                            out.putNextEntry(next)
+                            if (!entry.isDirectory) {
+                                if (entry.name == "META-INF/MANIFEST.MF") {
+                                    val text = zip.getInputStream(entry).bufferedReader(Charsets.UTF_8).readText()
+                                    val fixed = text.replace(
+                                        Regex("Fabric-Minecraft-Version: [^\\r\\n]+"),
+                                        "Fabric-Minecraft-Version: $mcVersion"
+                                    )
+                                    out.write(fixed.toByteArray(Charsets.UTF_8))
+                                } else {
+                                    zip.getInputStream(entry).use { it.copyTo(out) }
+                                }
+                            }
+                            out.closeEntry()
+                        }
+                    }
+                }
+                if (!jarFile.delete() || !temp.renameTo(jarFile)) {
+                    temp.copyTo(jarFile, overwrite = true)
+                    temp.delete()
+                }
+            }
+        }
     }
 }
 
@@ -790,7 +832,7 @@ fun Project.configureForgeRoxyTarget(mcVersion: String) {
         val namedMinecraft = layout.buildDirectory.file("moddev/artifacts/forge-$mcVersion-$forgeVersion-merged.jar")
         val hierarchyOutput = layout.buildDirectory.file("roxy-mappings/hierarchy-$mcVersion.txt")
         val generateHierarchy = tasks.register<JavaExec>("generateRoxyHierarchy") {
-            dependsOn(tasks.named("compileJava"))
+            dependsOn(tasks.named("createMinecraftArtifacts"), tasks.named("compileJava"))
             classpath = files(mainOutput.classesDirs, mainSourceSet.compileClasspath)
             mainClass.set("net.rasanovum.roxy.loader.RoxyMappings")
             args("--hierarchy", namedMinecraft.get().asFile.absolutePath, hierarchyOutput.get().asFile.absolutePath)
@@ -811,13 +853,12 @@ fun Project.configureForgeRoxyTarget(mcVersion: String) {
             archiveFileName.set("roxy-fabric-stubs.jar")
             from(mainOutput.classesDirs) {
                 include("net/fabricmc/**")
-                if (mcVersion == "1.19.2") include("net/rasanovum/roxyfabric/**")
             }
             manifest.attributes("FMLModType" to "GAMELIBRARY")
         }
 
         tasks.named<ProcessResources>("processResources") {
-            dependsOn(generateHierarchy)
+            dependsOn(tasks.named("createMinecraftArtifacts"), generateHierarchy)
             from(hierarchyOutput) { into("roxy/mappings") }
             from(prepareMacOsArm64Natives)
             from(rootProject.file("core/shared/src/main/resources/META-INF/licenses/roxy-macos-natives")) {
@@ -857,13 +898,12 @@ fun Project.configureForgeRoxyTarget(mcVersion: String) {
         }
 
         tasks.named<Jar>("jar") {
-            dependsOn(fabricStubsJar)
+            dependsOn(patchRuntimeReflection, fabricStubsJar)
             if (shadeJoml != null) {
                 dependsOn(shadeJoml)
                 from({ zipTree(shadedJoml.get().asFile) })
             }
             exclude("net/fabricmc/**", "net/rasanovum/roxyhost/**", "net/rasanovum/roxy/client/**")
-            if (mcVersion == "1.19.2") exclude("net/rasanovum/roxyfabric/**")
             from(fabricStubsJar.flatMap { it.archiveFile }) { into("META-INF/jars") }
             manifest.attributes("MixinConfigs" to "roxy.mixins.json", "FMLModType" to "MOD")
         }
@@ -922,23 +962,31 @@ project(":1.21.11") {
     }
 
     val roxyIntermediary by configurations.creating
+    val coreProject = rootProject.project(":core")
+    val coreMainOutput = coreProject.extensions.getByType<SourceSetContainer>().getByName("main").output
+    val coreFilteredDir = layout.buildDirectory.dir("roxy-core-classes")
+    val prepareCoreClasses = tasks.register<Sync>("prepareCoreClasses") {
+        dependsOn(coreProject.tasks.named("classes"))
+        from(coreMainOutput) {
+            include("net/rasanovum/roxy/loader/RoxyFramebufferResizePatch*.class")
+            include("net/rasanovum/roxy/loader/RoxyJomlMemory*.class")
+            include("net/rasanovum/roxy/loader/RoxyMacOSGraphics*.class")
+            include("net/rasanovum/roxy/core/RoxyInstanceLockPatch*.class")
+            include("net/rasanovum/roxy/core/RoxyIrisSamplerPatch*.class")
+            include("META-INF/licenses/roxy-macos-natives/**")
+        }
+        into(coreFilteredDir)
+    }
     dependencies {
-        add("implementation", project(":core"))
+        add("compileOnly", files(coreFilteredDir).builtBy(prepareCoreClasses))
+        add("runtimeOnly", files(coreFilteredDir).builtBy(prepareCoreClasses))
         add(roxyIntermediary.name, "net.fabricmc:intermediary:1.21.11")
     }
 
     afterEvaluate {
-        val coreProject = rootProject.project(":core")
-        val coreMainOutput = coreProject.extensions.getByType<SourceSetContainer>().getByName("main").output
         tasks.named<Jar>("jar") {
-            dependsOn(coreProject.tasks.named("classes"))
-            from(coreMainOutput) {
-                include("net/rasanovum/roxy/loader/RoxyFramebufferResizePatch*.class")
-                include("net/rasanovum/roxy/loader/RoxyJomlMemory*.class")
-                include("net/rasanovum/roxy/loader/RoxyMacOSGraphics*.class")
-                include("net/rasanovum/roxy/core/RoxyInstanceLockPatch*.class")
-                include("META-INF/licenses/roxy-macos-natives/**")
-            }
+            dependsOn(prepareCoreClasses)
+            from(coreFilteredDir)
         }
         val generateRuntimeMappings = registerNeoForgeRuntimeMappingsTask("1.21.11", roxyIntermediary)
         tasks.named<ProcessResources>("processResources") {
@@ -957,7 +1005,7 @@ project(":1.21.11") {
                     gla.copyTo(modsDir.resolve(gla.name), overwrite = true)
                 }
                 if (roxyTestWorld.isPresent) args("--quickPlaySingleplayer", roxyTestWorld.get())
-                else args("--quickPlaySingleplayer", "RoxyProofWorld-1.21.1")
+                else args("--quickPlaySingleplayer", "RoxyProofWorld")
             }
         }
     }
@@ -1052,7 +1100,8 @@ project(":1.21.1:neoforge") {
         }
         tasks.named<JavaExec>("runClient") {
             doFirst {
-                args("--quickPlaySingleplayer", "RoxyOCLProofWorld-1.21.1")
+                if (roxyTestWorld.isPresent) args("--quickPlaySingleplayer", roxyTestWorld.get())
+                else args("--quickPlaySingleplayer", "RoxyOCLProofWorld-1.21.1")
             }
         }
 
@@ -1150,7 +1199,7 @@ project(":1.21.1:neoforge") {
                     .toSet()
                 val installedModNames = fileTree(layout.projectDirectory.dir("runs/client/mods"))
                     .matching { include("*.jar") }.files.map { it.name }.toSet()
-                val mainClassDirectories = setOf(packagedMainClassesDir.get().asFile)
+                val mainClassDirectories = mainOutput.classesDirs.files + packagedMainClassesDir.get().asFile
                 val mainResourceDirectory = mainOutput.resourcesDir
                     ?: error("Roxy main resources directory is unavailable")
                 val legacyClasspath = layout.buildDirectory.file("moddev/clientLegacyClasspath.txt").get().asFile

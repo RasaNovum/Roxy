@@ -83,7 +83,7 @@ public final class RoxyVoxyFogPatch {
             if (pipeline != null && pipeline.getClass().getName().equals("me.cortex.voxy.client.core.NormalRenderPipeline")) {
                 float lodDistance = current.renderDistance.getFloat(config) * 512.0F;
                 RoxyFogConfig.Settings terrainFog = RoxyFogConfig.get();
-                if (terrainFog.enabled && noFluid && Float.isFinite(lodDistance) && lodDistance > 16.0F) {
+                if (terrainFog.enabled && noFluid && !shaderPackEnabled() && Float.isFinite(lodDistance) && lodDistance > 16.0F) {
                     float terrainEnd = Math.min(terrainFog.end, lodDistance);
                     float terrainStart = Math.min(terrainFog.start, terrainEnd - 1.0F);
                     FogSetter setter = getFogSetter();
@@ -142,6 +142,15 @@ public final class RoxyVoxyFogPatch {
         return extendedFogMode != 0;
     }
 
+    private static boolean shaderPackEnabled() {
+        try {
+            Accessors current = getAccessors();
+            return current == null || Boolean.TRUE.equals(current.shaderPackEnabled.invoke(null));
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            return true;
+        }
+    }
+
     public static float opacityLimit(float original) {
         return hasExtendedFog() ? 1.0F : original;
     }
@@ -165,6 +174,7 @@ public final class RoxyVoxyFogPatch {
 
     public static void prepareTerrainFog(Object viewport) {
         clearTerrainFog();
+        normalFogShaderSupport = false;
         Accessors current = getAccessors();
         if (current == null) return;
         try {
@@ -173,9 +183,9 @@ public final class RoxyVoxyFogPatch {
             Object pipeline = current.pipeline.get(renderer);
             if (pipeline == null || !pipeline.getClass().getName().equals("me.cortex.voxy.client.core.NormalRenderPipeline")) return;
             normalFogShaderSupport = true;
-            if (!terrainFogRequested || !RoxyFogConfig.get().enabled || viewport == null) return;
+            if (!terrainFogRequested || !RoxyFogConfig.get().enabled || shaderPackEnabled() || viewport == null) return;
             Object voxyConfig = current.config.get(null);
-            if (voxyConfig == null) return;
+            if (voxyConfig == null || current.environmentalFog.getBoolean(voxyConfig)) return;
             float lodEnd = current.renderDistance.getFloat(voxyConfig) * 512.0F;
             RoxyFogConfig.Settings settings = RoxyFogConfig.get();
             float end = Math.min(settings.end, lodEnd);
@@ -284,7 +294,9 @@ public final class RoxyVoxyFogPatch {
                         configClass.getField("CONFIG"),
                         configClass.getMethod("isRenderingEnabled"),
                         configClass.getField("useEnvironmentalFog"),
-                        configClass.getField("sectionRenderDistance"), pipeline
+                        configClass.getField("sectionRenderDistance"), pipeline,
+                        Class.forName("me.cortex.voxy.client.core.util.IrisUtil", false, loader)
+                                .getMethod("irisShaderPackEnabled")
                 );
                 accessors = current;
                 return current;
@@ -296,7 +308,7 @@ public final class RoxyVoxyFogPatch {
     }
 
     private record Accessors(Method getNullable, Field config, Method renderingEnabled, Field environmentalFog,
-                             Field renderDistance, Field pipeline) {
+                             Field renderDistance, Field pipeline, Method shaderPackEnabled) {
     }
 
     private static ClassLoader findMinecraftLoader() {
