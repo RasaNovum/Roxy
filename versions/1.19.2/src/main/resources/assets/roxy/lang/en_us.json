@@ -1,0 +1,9 @@
+{
+  "roxy.fog.enabled": "Terrain fog",
+  "roxy.fog.enabled.tooltip": "Add fog to distant Voxy terrain. Shader packs control fog while active.",
+  "roxy.fog.start": "Fog start",
+  "roxy.fog.start.tooltip": "Distance in chunks where terrain fog begins.",
+  "roxy.fog.end": "Fog end",
+  "roxy.fog.end.tooltip": "Distance in chunks where terrain fog reaches full strength.",
+  "roxy.fog.chunks": "%s chunks"
+}
