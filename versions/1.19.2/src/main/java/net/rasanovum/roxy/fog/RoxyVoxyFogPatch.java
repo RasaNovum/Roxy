@@ -1,0 +1,322 @@
+package net.rasanovum.roxy.fog;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.lang.ref.WeakReference;
+import org.lwjgl.opengl.GL33C;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public final class RoxyVoxyFogPatch {
+    private static final Logger LOGGER = LoggerFactory.getLogger("Roxy");
+    private static final String VOXY_RENDER_BRIDGE = "me.cortex.voxy.client.core.IGetVoxyRenderSystem";
+    private static final String VOXY_CONFIG = "me.cortex.voxy.client.config.VoxyConfig";
+    private static final String MINECRAFT_RENDER_SYSTEM = "com.mojang.blaze3d.systems.RenderSystem";
+    private static final float NO_FOG = 1.0E9F;
+    private static int extendedFogMode;
+    private static final float[] terrainFogEnd = new float[4];
+    private static final float[] terrainFogColour = new float[4];
+    private static final float[] nativeTerrainFogColour = new float[4];
+    private static volatile int nativeTerrainFogShape;
+    private static volatile boolean terrainFogPrepared;
+    private static volatile boolean normalFogShaderSupport;
+    private static volatile boolean terrainFogRequested;
+    private static final ClassValue<Field> VIEWPORT_FOG = new ClassValue<>() {
+        @Override protected Field computeValue(Class<?> type) {
+            for (Class<?> owner = type; owner != null; owner = owner.getSuperclass()) {
+                for (Field field : owner.getDeclaredFields()) {
+                    if (!RoxyFogParameters.class.isAssignableFrom(field.getType())) continue;
+                    field.setAccessible(true);
+                    return field;
+                }
+            }
+            return null;
+        }
+    };
+    private static WeakReference<Object> diagnosticRenderer = new WeakReference<>(null);
+    private static int diagnosticCount;
+    private static long nextDiagnostic;
+    private static boolean failureReported;
+
+    private static volatile Accessors accessors;
+    private static volatile boolean lookupAttempted;
+    private static volatile FogSetter fogSetter;
+    private static volatile boolean fogSetterLookupAttempted;
+
+    private RoxyVoxyFogPatch() {
+    }
+
+    public static void apply(Object fogMode, boolean noFluid, float viewDistance,
+                             float originalStart, float originalEnd, int originalShape,
+                             float start, float end, int shape) {
+        apply(fogMode, noFluid, viewDistance, originalStart, originalEnd, originalShape, start, end, shape,
+                null, 0, 0, 0, 0);
+    }
+
+    public static void apply(Object fogMode, boolean noFluid, float viewDistance,
+                             float originalStart, float originalEnd, int originalShape,
+                             float start, float end, int shape, Object level, double tick,
+                             float rain, float thunder, float partialTick) {
+        if (!"FOG_TERRAIN".equals(String.valueOf(fogMode))) return;
+        terrainFogRequested = false;
+        extendedFogMode = 0;
+        if (!noFluid) return;
+
+        Accessors current = getAccessors();
+        if (current == null) return;
+
+        try {
+            Object renderer = current.getNullable.invoke(null);
+            if (renderer == null) return;
+            if (diagnosticRenderer.get() != renderer) {
+                diagnosticRenderer = new WeakReference<>(renderer);
+                diagnosticCount = 0;
+                nextDiagnostic = 0;
+            }
+            Object config = current.config.get(null);
+            if (config == null
+                    || !(Boolean) current.renderingEnabled.invoke(config)
+                    || current.environmentalFog.getBoolean(config)) {
+                return;
+            }
+            Object pipeline = current.pipeline.get(renderer);
+            if (pipeline != null && pipeline.getClass().getName().equals("me.cortex.voxy.client.core.NormalRenderPipeline")) {
+                float lodDistance = current.renderDistance.getFloat(config) * 512.0F;
+                RoxyFogConfig.Settings terrainFog = RoxyFogConfig.get();
+                if (terrainFog.enabled && noFluid && Float.isFinite(lodDistance) && lodDistance > 16.0F) {
+                    float terrainEnd = Math.min(terrainFog.end, lodDistance);
+                    float terrainStart = Math.min(terrainFog.start, terrainEnd - 1.0F);
+                    FogSetter setter = getFogSetter();
+                    if (setter != null && Float.isFinite(terrainStart) && Float.isFinite(terrainEnd)
+                            && terrainStart >= 0.0F && terrainEnd > terrainStart) {
+                        setter.start.invoke(null, terrainStart);
+                        setter.end.invoke(null, terrainEnd);
+                        RoxyFogParameters nativeFog = RoxyFogParameters.current();
+                        nativeTerrainFogColour[0] = nativeFog.red();
+                        nativeTerrainFogColour[1] = nativeFog.green();
+                        nativeTerrainFogColour[2] = nativeFog.blue();
+                        nativeTerrainFogColour[3] = nativeFog.alpha();
+                        nativeTerrainFogShape = shape;
+                        terrainFogRequested = true;
+                        extendedFogMode = shape == 1 ? 2 : 1;
+                        return;
+                    }
+                }
+                if (originalStart < 0 || originalEnd < viewDistance - 0.01F) {
+                    trace("preserved environmental baseline", originalStart, originalEnd, start, end, start, end, lodDistance);
+                    return;
+                }
+                RoxyFogRange range = RoxyFogRange.extend(originalStart, originalEnd, originalShape, start, end, shape, viewDistance, lodDistance);
+                if (range != null) {
+                    FogSetter setter = getFogSetter();
+                    if (setter == null) return;
+                    setter.start.invoke(null, range.start());
+                    setter.end.invoke(null, range.end());
+                    extendedFogMode = shape == 1 ? 2 : 1;
+                    trace("extended", originalStart, originalEnd, start, end, range.start(), range.end(), lodDistance);
+                    return;
+                }
+                trace("no qualifying event change", originalStart, originalEnd, start, end, NO_FOG, NO_FOG, lodDistance);
+            }
+            setNoFog();
+        } catch (ReflectiveOperationException | RuntimeException exception) {
+            if (!failureReported) {
+                failureReported = true;
+                LOGGER.warn("Unable to apply the Roxy terrain fog range", exception);
+            }
+        }
+    }
+
+    private static void trace(String result, float baselineStart, float baselineEnd, float eventStart,
+                              float eventEnd, float outputStart, float outputEnd, float lodDistance) {
+        if (!LOGGER.isDebugEnabled() || diagnosticCount >= 8) return;
+        long now = System.nanoTime();
+        if (now < nextDiagnostic) return;
+        nextDiagnostic = now + 1_000_000_000L;
+        diagnosticCount++;
+        LOGGER.debug("Terrain fog {}: baseline {}..{}, event {}..{}, output {}..{}, LoD distance {}",
+                result, baselineStart, baselineEnd, eventStart, eventEnd, outputStart, outputEnd, lodDistance);
+    }
+
+    public static boolean hasExtendedFog() {
+        return extendedFogMode != 0;
+    }
+
+    public static float opacityLimit(float original) {
+        return hasExtendedFog() ? 1.0F : original;
+    }
+
+    public static float shaderMode(float original) {
+        return hasExtendedFog() ? extendedFogMode : original;
+    }
+
+    public static void resetTerrainFog() {
+        clearTerrainFog();
+        normalFogShaderSupport = false;
+    }
+
+    public static void resetTerrainFogLifecycle() {
+        resetTerrainFog();
+        terrainFogRequested = false;
+        extendedFogMode = 0;
+        for (int i = 0; i < 4; i++) nativeTerrainFogColour[i] = 0.0F;
+        nativeTerrainFogShape = 0;
+    }
+
+    public static void prepareTerrainFog(Object viewport) {
+        clearTerrainFog();
+        Accessors current = getAccessors();
+        if (current == null) return;
+        try {
+            Object renderer = current.getNullable.invoke(null);
+            if (renderer == null) return;
+            Object pipeline = current.pipeline.get(renderer);
+            if (pipeline == null || !pipeline.getClass().getName().equals("me.cortex.voxy.client.core.NormalRenderPipeline")) return;
+            normalFogShaderSupport = true;
+            if (!terrainFogRequested || !RoxyFogConfig.get().enabled || viewport == null) return;
+            Object voxyConfig = current.config.get(null);
+            if (voxyConfig == null) return;
+            float lodEnd = current.renderDistance.getFloat(voxyConfig) * 512.0F;
+            RoxyFogConfig.Settings settings = RoxyFogConfig.get();
+            float end = Math.min(settings.end, lodEnd);
+            float start = Math.min(settings.start, end - 1.0F);
+            if (!Float.isFinite(start) || !Float.isFinite(end) || end <= start) return;
+            RoxyFogParameters fog = viewportFogParameters(viewport);
+            float[] color = fog == null
+                    ? nativeTerrainFogColour
+                    : new float[]{fog.red(), fog.green(), fog.blue(), fog.alpha()};
+            float inverseRange = 1.0F / (end - start);
+            terrainFogEnd[0] = inverseRange;
+            terrainFogEnd[1] = -start * inverseRange;
+            terrainFogEnd[2] = 1.0F;
+            terrainFogEnd[3] = nativeTerrainFogShape == 1 ? 2.0F : 1.0F;
+            terrainFogColour[0] = color[0];
+            terrainFogColour[1] = color[1];
+            terrainFogColour[2] = color[2];
+            terrainFogColour[3] = color[3];
+            terrainFogPrepared = true;
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException exception) {
+            clearTerrainFog();
+            if (!failureReported) {
+                failureReported = true;
+                LOGGER.warn("Unable to prepare Roxy terrain fog shader values", exception);
+            }
+        }
+    }
+
+    public static void uploadTerrainFog() {
+        if (!normalFogShaderSupport) return;
+        GL33C.glUniform4f(40, terrainFogEnd[0], terrainFogEnd[1], terrainFogEnd[2], terrainFogEnd[3]);
+        GL33C.glUniform4f(41, terrainFogColour[0], terrainFogColour[1], terrainFogColour[2], terrainFogColour[3]);
+    }
+
+    public static boolean terrainFogActive() {
+        return normalFogShaderSupport && terrainFogPrepared;
+    }
+
+    public static void glUniform4f(int location, float x, float y, float z, float w) {
+        if (location == 5 && terrainFogActive()) w = 0.0F;
+        GL33C.glUniform4f(location, x, y, z, w);
+    }
+
+    public static void clearTerrainFog() {
+        terrainFogPrepared = false;
+        for (int i = 0; i < 4; i++) {
+            terrainFogEnd[i] = 0.0F;
+            terrainFogColour[i] = 0.0F;
+        }
+    }
+
+    private static RoxyFogParameters viewportFogParameters(Object viewport) throws ReflectiveOperationException {
+        Field field = VIEWPORT_FOG.get(viewport.getClass());
+        return field == null ? null : (RoxyFogParameters) field.get(viewport);
+    }
+
+    private static void setNoFog() throws ReflectiveOperationException {
+        FogSetter current = getFogSetter();
+        if (current == null) return;
+        current.start.invoke(null, NO_FOG);
+        current.end.invoke(null, NO_FOG);
+    }
+
+    private static FogSetter getFogSetter() {
+        FogSetter current = fogSetter;
+        if (current != null || fogSetterLookupAttempted) return current;
+        synchronized (RoxyVoxyFogPatch.class) {
+            current = fogSetter;
+            if (current != null || fogSetterLookupAttempted) return current;
+            fogSetterLookupAttempted = true;
+            try {
+                Class<?> renderSystem = Class.forName(
+                        MINECRAFT_RENDER_SYSTEM,
+                        false,
+                        findMinecraftLoader()
+                );
+                current = new FogSetter(
+                        renderSystem.getMethod("setShaderFogStart", float.class),
+                        renderSystem.getMethod("setShaderFogEnd", float.class)
+                );
+                fogSetter = current;
+                return current;
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+                LOGGER.debug("Roxy terrain fog setter lookup failed", ignored);
+                return null;
+            }
+        }
+    }
+
+    private static Accessors getAccessors() {
+        Accessors current = accessors;
+        if (current != null || lookupAttempted) return current;
+        synchronized (RoxyVoxyFogPatch.class) {
+            current = accessors;
+            if (current != null || lookupAttempted) return current;
+            lookupAttempted = true;
+            try {
+                ClassLoader loader = Thread.currentThread().getContextClassLoader();
+                if (loader == null) loader = RoxyVoxyFogPatch.class.getClassLoader();
+                Class<?> bridge = Class.forName(VOXY_RENDER_BRIDGE, false, loader);
+                Class<?> configClass = Class.forName(VOXY_CONFIG, false, loader);
+                Field pipeline = Class.forName("me.cortex.voxy.client.core.VoxyRenderSystem", false, loader).getDeclaredField("pipeline");
+                pipeline.setAccessible(true);
+                current = new Accessors(
+                        bridge.getMethod("getNullable"),
+                        configClass.getField("CONFIG"),
+                        configClass.getMethod("isRenderingEnabled"),
+                        configClass.getField("useEnvironmentalFog"),
+                        configClass.getField("sectionRenderDistance"), pipeline
+                );
+                accessors = current;
+                return current;
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+                LOGGER.debug("Roxy terrain fog accessor lookup failed", ignored);
+                return null;
+            }
+        }
+    }
+
+    private record Accessors(Method getNullable, Field config, Method renderingEnabled, Field environmentalFog,
+                             Field renderDistance, Field pipeline) {
+    }
+
+    private static ClassLoader findMinecraftLoader() {
+        ClassLoader[] candidates = {
+                Thread.currentThread().getContextClassLoader(),
+                RoxyVoxyFogPatch.class.getClassLoader(),
+                ClassLoader.getSystemClassLoader()
+        };
+        for (ClassLoader candidate : candidates) {
+            if (candidate == null) continue;
+            try {
+                Class.forName("net.minecraft.client.Minecraft", false, candidate);
+                return candidate;
+            } catch (ClassNotFoundException ignored) {
+            }
+        }
+        throw new IllegalStateException("Unable to locate Minecraft's client class loader");
+    }
+
+    private record FogSetter(Method start, Method end) {
+    }
+}
+

@@ -1,0 +1,40 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "net.rasanovum.roxy.mixin",
+  "plugin": "net.rasanovum.roxy.fabric.RoxyMixinPlugin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "RoxySystemReportMixin"
+  ],
+  "client": [
+    "RoxyPackRepositoryMixin",
+    "RoxySodiumOptionsGuiMixin",
+    "RoxyReesesSodiumOptionsMixin",
+    "RoxyFogRendererMixin",
+    "RoxyGameRendererMixin",
+    "RoxyShaderResourceMixin",
+    "RoxySoftwareRasterizerMixin",
+    "RoxyMinecraftLevelMixin",
+    "RoxyCopycatsBlockEntityPacketMixin",
+    "RoxyIrisReloadMixin",
+    "RoxyIrisRenderTargetMixin",
+    "RoxyIrisLevelRendererMixin",
+    "RoxyLodEntityFrameMixin",
+    "RoxyLodIrisShaderMixin",
+    "RoxyLodIrisExtendedShaderMixin",
+    "RoxyFogWeatherMixin",
+    "RoxyFogDawnMixin",
+    "RoxyFogHorizonMixin",
+    "RoxyBetterFogVoxyBridgeMixin",
+    "RoxyGPUBoosterConfigMixin",
+    "RoxyChunksmithVoxyRadiusMixin",
+    "RoxyChunksmithVoxyTargetMixin",
+    "RoxyVoxyWorldgenSectionMixin",
+    "RoxyLodColorwheelProgramMixin",
+    "RoxyLodColorwheelSourcesMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

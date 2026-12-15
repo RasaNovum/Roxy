@@ -1,0 +1,22 @@
+package net.rasanovum.roxy.mixin;
+
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
+import org.spongepowered.asm.mixin.injection.Constant;
+import org.spongepowered.asm.mixin.injection.ModifyConstant;
+
+@Pseudo
+@Mixin(
+        targets = "net.coderbot.iris.shaderpack.PackRenderTargetDirectives",
+        remap = false
+)
+public abstract class RoxyIrisRenderTargetMixin {
+    @ModifyConstant(
+            method = "<clinit>",
+            constant = @Constant(intValue = 16)
+    )
+    private static int roxy$includeVoxyTargets(int value) {
+        return 20;
+    }
+}
+
