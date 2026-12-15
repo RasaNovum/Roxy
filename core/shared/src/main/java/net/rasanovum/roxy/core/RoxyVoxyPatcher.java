@@ -23,10 +23,24 @@ import java.util.Set;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 public final class RoxyVoxyPatcher {
     private static final String RELOCATED_JARS = "META-INF/roxy-jars/";
+    private static final String BUNDLED_MACOS_NATIVES = "META-INF/roxy-macos-natives/";
+    private static final List<String> MACOS_ARM64_NATIVE_JARS = List.of(
+            "roxy-lwjgl-lmdb-natives-macos-arm64.jar",
+            "roxy-lwjgl-zstd-natives-macos-arm64.jar",
+            "roxy-rocksdbjni-10.2.1-natives-macos-arm64.jar");
+    private static final List<String> MACOS_ARM64_NATIVE_ENTRIES = List.of(
+            "macos/arm64/org/lwjgl/lmdb/liblwjgl_lmdb.dylib",
+            "macos/arm64/org/lwjgl/zstd/liblwjgl_zstd.dylib",
+            "librocksdbjni-osx-arm64.jnilib");
+    private static final List<String> MACOS_ARM64_NATIVE_FILE_HINTS = List.of(
+            "lwjgl-lmdb-3.3.3-natives-macos-arm64.jar",
+            "lwjgl-zstd-3.3.3-natives-macos-arm64.jar",
+            "rocksdbjni-10.2.1.jar");
     private static final Set<String> ALWAYS_EXCLUDED_CLIENT_MIXINS = Set.of(
             "minecraft.MixinBlockableEventLoop",
             "minecraft.MixinGPUSelect",
@@ -296,8 +310,103 @@ public final class RoxyVoxyPatcher {
                 }
                 extracted.add(target);
             }
+            addBundledMacOsArm64Natives(zip, request.descriptor().nestedJars(), libDir, extracted);
         }
         return extracted;
+    }
+
+    private static void addBundledMacOsArm64Natives(
+            ZipFile voxyZip,
+            List<String> nestedJars,
+            Path libDir,
+            List<Path> extracted) throws IOException {
+        if (!isMacOsArm64()) return;
+        for (int index = 0; index < MACOS_ARM64_NATIVE_JARS.size(); index++) {
+            String hint = MACOS_ARM64_NATIVE_FILE_HINTS.get(index);
+            String expectedEntry = MACOS_ARM64_NATIVE_ENTRIES.get(index);
+            if (containsBundledNativeResource(voxyZip, nestedJars, hint, expectedEntry)) continue;
+            String jarName = MACOS_ARM64_NATIVE_JARS.get(index);
+            Path target = libDir.resolve(jarName).normalize();
+            if (!target.startsWith(libDir)) continue;
+            if (!Files.isRegularFile(target) || !isValidPreparedNativeJar(target, expectedEntry)) {
+                Path temp = Files.createTempFile(libDir, "roxy-macos-native-", ".tmp");
+                try {
+                    try (InputStream input = openBundledMacOsNative(jarName)) {
+                        Files.copy(input, temp, StandardCopyOption.REPLACE_EXISTING);
+                    }
+                    validatePreparedNativeJar(temp, expectedEntry);
+                    moveAtomically(temp, target);
+                } finally {
+                    Files.deleteIfExists(temp);
+                }
+            }
+            extracted.add(target);
+        }
+    }
+
+    private static boolean containsBundledNativeResource(
+            ZipFile voxyZip,
+            List<String> nestedJars,
+            String fileNameHint,
+            String expectedEntry) {
+        for (String nestedPath : nestedJars) {
+            String normalized = nestedPath.replace('\\', '/');
+            if (!normalized.toLowerCase(Locale.ROOT).endsWith(fileNameHint)) continue;
+            ZipEntry entry = voxyZip.getEntry(normalized);
+            if (entry == null) continue;
+            try (InputStream nested = voxyZip.getInputStream(entry);
+                 ZipInputStream nestedZip = new ZipInputStream(nested)) {
+                ZipEntry nestedEntry;
+                while ((nestedEntry = nestedZip.getNextEntry()) != null) {
+                    if (nestedEntry.getName().equals(expectedEntry)) return true;
+                }
+            } catch (IOException | RuntimeException ignored) {
+            }
+        }
+        return false;
+    }
+
+    private static InputStream openBundledMacOsNative(String jarName) throws IOException {
+        String resourcePath = BUNDLED_MACOS_NATIVES + jarName;
+        InputStream input = RoxyVoxyPatcher.class.getResourceAsStream("/" + resourcePath);
+        if (input == null) {
+            ClassLoader contextLoader = Thread.currentThread().getContextClassLoader();
+            if (contextLoader != null) {
+                input = contextLoader.getResourceAsStream(resourcePath);
+            }
+        }
+        if (input == null) {
+            throw new IOException("Bundled macOS arm64 native resource is missing: " + resourcePath);
+        }
+        return input;
+    }
+
+    private static boolean isValidPreparedNativeJar(Path path, String expectedEntry) {
+        try {
+            validatePreparedNativeJar(path, expectedEntry);
+            return true;
+        } catch (IOException | RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    private static void validatePreparedNativeJar(Path path, String expectedEntry) throws IOException {
+        try (ZipFile archive = new ZipFile(path.toFile())) {
+            List<String> files = archive.stream()
+                    .filter(entry -> !entry.isDirectory())
+                    .map(ZipEntry::getName)
+                    .toList();
+            if (!files.equals(List.of(expectedEntry))) {
+                throw new IOException("Expected only native resource " + expectedEntry + " but found " + files);
+            }
+        }
+    }
+
+    private static boolean isMacOsArm64() {
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        String architecture = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
+        return (os.contains("mac") || os.contains("darwin"))
+                && (architecture.equals("aarch64") || architecture.equals("arm64"));
     }
 
     private static boolean isProvidedLibrary(String path, boolean c2meOpenClLoaded) {

@@ -43,22 +43,22 @@ public final class RoxyWarningScreen extends Screen {
         dismiss = new Checkbox(this.width / 2 - 100, buttonsY - 27, 200, 20,
                 Component.literal("Don't show this screen again"), false);
         addRenderableWidget(dismiss);
-        boolean showSetupGuide = warnings.stream().anyMatch(RoxyClientWarnings.Warning::macOSSetup);
-        int buttonWidth = showSetupGuide ? 98 : 150;
+        boolean showGlaLink = warnings.stream().anyMatch(RoxyClientWarnings.Warning::glaLink);
+        int buttonWidth = showGlaLink ? 98 : 150;
         quit = RoxyButton.builder(Component.literal("Quit Game"), ignored -> quitGame())
                 .bounds(this.width / 2 - 154, buttonsY, buttonWidth, 20)
                 .build();
         proceed = RoxyButton.builder(Component.literal("Continue"), ignored -> continueToMenu())
-                .bounds(this.width / 2 + (showSetupGuide ? 56 : 4), buttonsY, buttonWidth, 20)
+                .bounds(this.width / 2 + (showGlaLink ? 56 : 4), buttonsY, buttonWidth, 20)
                 .build();
         addRenderableWidget(quit);
         addRenderableWidget(proceed);
-        if (showSetupGuide) {
-            setupGuide = RoxyButton.builder(Component.literal("Setup Guide"),
+        if (showGlaLink) {
+            setupGuide = RoxyButton.builder(Component.literal("Get GLA"),
                             ignored -> minecraft.setScreen(new ConfirmLinkScreen(accepted -> {
-                                if (accepted) net.minecraft.Util.getPlatform().openUri(RoxyClientWarnings.MACOS_GUIDE_URL);
+                                if (accepted) net.minecraft.Util.getPlatform().openUri(RoxyClientWarnings.GLA_URL);
                                 minecraft.setScreen(this);
-                            }, RoxyClientWarnings.MACOS_GUIDE_URL, true)))
+                            }, RoxyClientWarnings.GLA_URL, true)))
                     .bounds(this.width / 2 - 52, buttonsY, 104, 20)
                     .build();
             addRenderableWidget(setupGuide);

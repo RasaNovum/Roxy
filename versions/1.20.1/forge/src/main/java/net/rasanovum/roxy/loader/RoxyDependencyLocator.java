@@ -20,8 +20,23 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
+import java.util.zip.ZipInputStream;
 
 public final class RoxyDependencyLocator extends AbstractJarFileDependencyLocator {
+    private static final String BUNDLED_MACOS_NATIVES = "META-INF/roxy-macos-natives/";
+    private static final List<String> MACOS_ARM64_NATIVE_JARS = List.of(
+            "roxy-lwjgl-lmdb-natives-macos-arm64.jar",
+            "roxy-lwjgl-zstd-natives-macos-arm64.jar",
+            "roxy-rocksdbjni-10.2.1-natives-macos-arm64.jar");
+    private static final List<String> MACOS_ARM64_NATIVE_ENTRIES = List.of(
+            "macos/arm64/org/lwjgl/lmdb/liblwjgl_lmdb.dylib",
+            "macos/arm64/org/lwjgl/zstd/liblwjgl_zstd.dylib",
+            "librocksdbjni-osx-arm64.jnilib");
+    private static final List<String> MACOS_ARM64_NATIVE_FILE_HINTS = List.of(
+            "lwjgl-lmdb-3.3.3-natives-macos-arm64.jar",
+            "lwjgl-zstd-3.3.3-natives-macos-arm64.jar",
+            "rocksdbjni-10.2.1.jar");
+
     @Override
     public String name() { return "roxy-dependencies"; }
 
@@ -74,6 +89,7 @@ public final class RoxyDependencyLocator extends AbstractJarFileDependencyLocato
                         mods.add(library(extract(input, name)));
                     }
                 }
+                addBundledMacOsArm64Natives(zip, jars, mods);
             }
             return mods;
         } catch (IOException exception) {
@@ -123,6 +139,100 @@ public final class RoxyDependencyLocator extends AbstractJarFileDependencyLocato
             }
         }
         return output;
+    }
+
+    private void addBundledMacOsArm64Natives(ZipFile voxyZip, JsonArray jars, List<IModFile> mods) throws IOException {
+        if (!isMacOsArm64()) return;
+        for (int index = 0; index < MACOS_ARM64_NATIVE_JARS.size(); index++) {
+            String hint = MACOS_ARM64_NATIVE_FILE_HINTS.get(index);
+            String expectedEntry = MACOS_ARM64_NATIVE_ENTRIES.get(index);
+            if (containsBundledNativeResource(voxyZip, jars, hint, expectedEntry)) continue;
+            String jarName = MACOS_ARM64_NATIVE_JARS.get(index);
+            Path extracted = null;
+            try {
+                extracted = extractBundledMacOsNative(jarName);
+                validatePreparedNativeJar(extracted, expectedEntry);
+                mods.add(library(extracted));
+            } catch (IOException | RuntimeException exception) {
+                if (extracted != null) {
+                    try {
+                        Files.deleteIfExists(extracted);
+                    } catch (IOException ignored) {
+                    }
+                }
+                throw new IllegalStateException("[Roxy] Could not add bundled macOS arm64 native payload " + jarName, exception);
+            }
+        }
+    }
+
+    private static boolean containsBundledNativeResource(ZipFile voxyZip, JsonArray jars, String fileNameHint, String expectedEntry) {
+        for (JsonElement element : jars) {
+            if (!element.isJsonObject()) continue;
+            JsonElement file = element.getAsJsonObject().get("file");
+            if (file == null || !file.isJsonPrimitive()) continue;
+            String original = file.getAsString().replace('\\', '/');
+            String name = original.substring(original.lastIndexOf('/') + 1);
+            if (!name.toLowerCase(Locale.ROOT).endsWith(fileNameHint)) continue;
+            ZipEntry entry = voxyZip.getEntry("META-INF/roxy-jars/" + name);
+            if (entry == null) continue;
+            try (InputStream nested = voxyZip.getInputStream(entry);
+                 ZipInputStream nestedZip = new ZipInputStream(nested)) {
+                ZipEntry nestedEntry;
+                while ((nestedEntry = nestedZip.getNextEntry()) != null) {
+                    if (nestedEntry.getName().equals(expectedEntry)) return true;
+                }
+            } catch (IOException | RuntimeException ignored) {
+            }
+        }
+        return false;
+    }
+
+    private static Path extractBundledMacOsNative(String jarName) throws IOException {
+        String resourcePath = BUNDLED_MACOS_NATIVES + jarName;
+        InputStream input = RoxyDependencyLocator.class.getResourceAsStream("/" + resourcePath);
+        if (input == null) {
+            ClassLoader contextLoader = Thread.currentThread().getContextClassLoader();
+            if (contextLoader != null) {
+                input = contextLoader.getResourceAsStream(resourcePath);
+            }
+        }
+        if (input == null) {
+            throw new IOException("Bundled macOS arm64 native resource is missing: " + resourcePath);
+        }
+        Path output = Files.createTempFile("roxy-macos-native-", "-" + jarName);
+        output.toFile().deleteOnExit();
+        boolean copied = false;
+        try (InputStream stream = input) {
+            Files.copy(stream, output, StandardCopyOption.REPLACE_EXISTING);
+            copied = true;
+            return output;
+        } finally {
+            if (!copied) {
+                try {
+                    Files.deleteIfExists(output);
+                } catch (IOException ignored) {
+                }
+            }
+        }
+    }
+
+    private static void validatePreparedNativeJar(Path path, String expectedEntry) throws IOException {
+        try (ZipFile archive = new ZipFile(path.toFile())) {
+            List<String> files = archive.stream()
+                    .filter(entry -> !entry.isDirectory())
+                    .map(ZipEntry::getName)
+                    .toList();
+            if (!files.equals(List.of(expectedEntry))) {
+                throw new IOException("Expected only native resource " + expectedEntry + " but found " + files);
+            }
+        }
+    }
+
+    private static boolean isMacOsArm64() {
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
+        String architecture = System.getProperty("os.arch", "").toLowerCase(Locale.ROOT);
+        return (os.contains("mac") || os.contains("darwin"))
+                && (architecture.equals("aarch64") || architecture.equals("arm64"));
     }
 
     private static Path extract(InputStream input, String name) throws IOException {

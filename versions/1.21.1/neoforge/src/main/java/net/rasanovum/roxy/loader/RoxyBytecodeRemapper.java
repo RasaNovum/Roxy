@@ -291,6 +291,7 @@ public final class RoxyBytecodeRemapper {
         registerPatch(map, VOXY_MDIC_SECTION_RENDERER, RoxyBytecodeRemapper::patchVoxyTerrainFogUpload);
         registerPatch(map, "me/cortex/voxy/client/core/SSAO", RoxyBytecodeRemapper::patchVoxySsaoFogUpload);
         registerPatch(map, "me/cortex/voxy/client/core/NormalRenderPipeline", RoxyBytecodeRemapper::patchVoxyNormalFogSetup);
+        registerPatch(map, RoxyFramebufferResizePatch.NORMAL_RENDER_PIPELINE, RoxyFramebufferResizePatch::patchNormalRenderPipeline);
         registerPatch(map, VOXY_WORLD_MIXIN, RoxyBytecodeRemapper::patchVoxyWorldCallback);
         registerPatch(map, VOXY_NODE_STORE, RoxyBytecodeRemapper::patchVoxyNodeStore);
         registerPatch(map, VOXY_ALLOCATION_LIST, RoxyBytecodeRemapper::patchVoxyAllocationList);
@@ -3398,6 +3399,17 @@ public final class RoxyBytecodeRemapper {
                 method.visitInsn(Opcodes.F2I);
                 method.visitVarInsn(Opcodes.ISTORE, 12);
                 method.visitLabel(noScaling);
+
+                Label invalidViewport = new Label();
+                Label validViewport = new Label();
+                method.visitVarInsn(Opcodes.ILOAD, 11);
+                method.visitJumpInsn(Opcodes.IFLE, invalidViewport);
+                method.visitVarInsn(Opcodes.ILOAD, 12);
+                method.visitJumpInsn(Opcodes.IFGT, validViewport);
+                method.visitLabel(invalidViewport);
+                method.visitInsn(Opcodes.ACONST_NULL);
+                method.visitInsn(Opcodes.ARETURN);
+                method.visitLabel(validViewport);
 
                 method.visitVarInsn(Opcodes.ALOAD, 8);
                 method.visitVarInsn(Opcodes.ALOAD, 1);

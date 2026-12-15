@@ -3,6 +3,8 @@ package net.rasanovum.roxy.fabric;
 import net.rasanovum.roxy.core.RoxyBytecodePipeline;
 import net.rasanovum.roxy.core.RoxyInstanceLockPatch;
 import net.rasanovum.roxy.core.RoxyVoxyNodePatches;
+import net.rasanovum.roxy.loader.RoxyFramebufferResizePatch;
+import net.rasanovum.roxy.loader.RoxyMacOSGraphicsPatch;
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -111,6 +113,8 @@ public final class RoxyVoxyPatches {
         builder.addClassPatch(VOXY_MDIC_SECTION_RENDERER, RoxyVoxyPatches::patchVoxyTerrainFogUpload);
         builder.addClassPatch("me/cortex/voxy/client/core/SSAO", RoxyVoxyPatches::patchVoxySsaoFogUpload);
         builder.addClassPatch("me/cortex/voxy/client/core/NormalRenderPipeline", RoxyVoxyPatches::patchVoxyNormalFogSetup);
+        builder.addClassPatch(RoxyFramebufferResizePatch.NORMAL_RENDER_PIPELINE, RoxyFramebufferResizePatch::patchNormalRenderPipeline);
+        builder.addClassPatch(RoxyMacOSGraphicsPatch.VOXY_CLIENT, RoxyMacOSGraphicsPatch::patchVoxyClient);
         builder.addClassPatch(VOXY_TEXTURE_BAKERY, RoxyVoxyPatches::patchVoxyTextureSetup);
         builder.addClassPatch(VOXY_TEXTURE_BAKERY, RoxyVoxyPatches::patchVoxyBakedModel);
         builder.addClassPatch(VOXY_MODEL_FACTORY, RoxyVoxyPatches::patchVoxyModelTinting);

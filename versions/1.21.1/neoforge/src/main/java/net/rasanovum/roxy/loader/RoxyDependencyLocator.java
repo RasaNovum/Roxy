@@ -34,7 +34,7 @@ public final class RoxyDependencyLocator implements IDependencyLocator {
     private static final Logger LOGGER = LoggerFactory.getLogger("Roxy");
     private static final String RELOCATED_JARS = "META-INF/roxy-jars/";
     private static final String FABRIC_STUBS = "META-INF/jars/roxy-fabric-stubs.jar";
-    private static final String MACOS_NATIVE_PATH_PROPERTY = "roxy.macos.nativePath";
+    private static final String BUNDLED_MACOS_NATIVES = "META-INF/roxy-macos-natives/";
     private static final String CANDIDATE_LOCATOR_SERVICE =
             "META-INF/services/net.neoforged.neoforgespi.locating.IModFileCandidateLocator";
     private static final List<String> MACOS_ARM64_NATIVE_JARS = List.of(
@@ -120,7 +120,7 @@ public final class RoxyDependencyLocator implements IDependencyLocator {
                 LOGGER.warn("Unable to inspect nested libraries in {}", entry.path().getFileName(), exception);
             }
         }
-        if (voxyLoaded) addPreparedMacOsArm64Natives(loadedMods, pipeline);
+        if (voxyLoaded) addBundledMacOsArm64Natives(loadedMods, pipeline);
     }
 
     private static boolean hasModId(IModFile mod, String modId) {
@@ -178,7 +178,7 @@ public final class RoxyDependencyLocator implements IDependencyLocator {
     private record RelocatedModJars(Path path, JsonArray jars) {
     }
 
-    private static void addPreparedMacOsArm64Natives(List<IModFile> loadedMods, IDiscoveryPipeline pipeline) {
+    private static void addBundledMacOsArm64Natives(List<IModFile> loadedMods, IDiscoveryPipeline pipeline) {
         if (!isMacOsArm64()) return;
 
         List<Integer> missingNativeIndices = new java.util.ArrayList<>();
@@ -192,31 +192,56 @@ public final class RoxyDependencyLocator implements IDependencyLocator {
         }
         if (missingNativeIndices.isEmpty()) return;
 
-        String configuredPath = System.getProperty(MACOS_NATIVE_PATH_PROPERTY);
-        if (configuredPath == null || configuredPath.isBlank()) {
-            System.err.println("[Roxy] Voxy's macOS arm64 native payloads are incomplete. Storage may fail to initialize. Run scripts/macos/prepare-natives.sh and set -D"
-                    + MACOS_NATIVE_PATH_PROPERTY + "=<repo>/.roxy-macos/natives.");
-            return;
-        }
-
-        Path nativeDirectory = Path.of(configuredPath).toAbsolutePath().normalize();
         for (int index : missingNativeIndices) {
             String jarName = MACOS_ARM64_NATIVE_JARS.get(index);
-            Path nativeJar = nativeDirectory.resolve(jarName);
-            if (!Files.isRegularFile(nativeJar)) {
-                throw new IllegalStateException("[Roxy] Required macOS arm64 native payload is missing: " + nativeJar
-                        + ". Run scripts/macos/prepare-natives.sh.");
-            }
+            String expectedEntry = MACOS_ARM64_NATIVE_ENTRIES.get(index);
+            Path extracted = null;
             try {
-                validatePreparedNativeJar(nativeJar, MACOS_ARM64_NATIVE_ENTRIES.get(index));
+                extracted = extractBundledMacOsNative(jarName);
+                validatePreparedNativeJar(extracted, expectedEntry);
                 IModFile library = IModFile.create(
-                        SecureJar.from(JarContents.of(nativeJar)),
+                        SecureJar.from(JarContents.of(extracted)),
                         JarModsDotTomlModFileReader::manifestParser,
                         IModFile.Type.GAMELIBRARY,
                         ModFileDiscoveryAttributes.DEFAULT);
                 pipeline.addModFile(library);
             } catch (IOException | RuntimeException exception) {
-                throw new IllegalStateException("[Roxy] Could not add prepared macOS native payload " + nativeJar, exception);
+                if (extracted != null) {
+                    try {
+                        Files.deleteIfExists(extracted);
+                    } catch (IOException ignored) {
+                    }
+                }
+                throw new IllegalStateException("[Roxy] Could not add bundled macOS arm64 native payload " + jarName, exception);
+            }
+        }
+    }
+
+    private static Path extractBundledMacOsNative(String jarName) throws IOException {
+        String resourcePath = BUNDLED_MACOS_NATIVES + jarName;
+        InputStream input = RoxyDependencyLocator.class.getResourceAsStream("/" + resourcePath);
+        if (input == null) {
+            ClassLoader contextLoader = Thread.currentThread().getContextClassLoader();
+            if (contextLoader != null) {
+                input = contextLoader.getResourceAsStream(resourcePath);
+            }
+        }
+        if (input == null) {
+            throw new IOException("Bundled macOS arm64 native resource is missing: " + resourcePath);
+        }
+        Path output = Files.createTempFile("roxy-macos-native-", "-" + jarName);
+        output.toFile().deleteOnExit();
+        boolean copied = false;
+        try (InputStream stream = input) {
+            Files.copy(stream, output, StandardCopyOption.REPLACE_EXISTING);
+            copied = true;
+            return output;
+        } finally {
+            if (!copied) {
+                try {
+                    Files.deleteIfExists(output);
+                } catch (IOException ignored) {
+                }
             }
         }
     }

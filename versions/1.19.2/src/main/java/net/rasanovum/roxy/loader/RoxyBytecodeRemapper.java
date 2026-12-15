@@ -323,6 +323,7 @@ public final class RoxyBytecodeRemapper {
         output = patchVoxyConfigDefaults(output);
 
         output = patchMinecraftVersionBridges(output);
+        output = RoxyFramebufferResizePatch.patchNormalRenderPipeline(output);
         output = patchMacOSGraphicsGuard(output);
         output = patchVoxyJomlMemoryAccess(output);
         output = patchFabricMetadata ? patchFabricMetadataAccess(output) : output;

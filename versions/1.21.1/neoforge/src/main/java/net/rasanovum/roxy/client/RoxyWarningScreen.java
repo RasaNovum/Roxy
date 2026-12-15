@@ -45,8 +45,8 @@ public final class RoxyWarningScreen extends Screen {
                 .build();
         dismiss.setPosition(Math.max(8, (this.width - dismiss.getWidth()) / 2), buttonsY - 27);
         addRenderableWidget(dismiss);
-        boolean showSetupGuide = warnings.stream().anyMatch(RoxyClientWarnings.Warning::macOSSetup);
-        if (showSetupGuide) {
+        boolean showGlaLink = warnings.stream().anyMatch(RoxyClientWarnings.Warning::glaLink);
+        if (showGlaLink) {
             int gap = 6;
             int totalWidth = Math.min(312, Math.max(96, this.width - 24));
             int buttonWidth = Math.max(28, (totalWidth - gap * 2) / 3);
@@ -55,8 +55,8 @@ public final class RoxyWarningScreen extends Screen {
             addRenderableWidget(Button.builder(Component.literal("Quit Game"), ignored -> quitGame())
                     .bounds(startX, buttonsY, buttonWidth, 20)
                     .build());
-            addRenderableWidget(Button.builder(Component.literal("Setup Guide"),
-                            ConfirmLinkScreen.confirmLink(this, RoxyClientWarnings.MACOS_GUIDE_URL))
+            addRenderableWidget(Button.builder(Component.literal("Get GLA"),
+                            ConfirmLinkScreen.confirmLink(this, RoxyClientWarnings.GLA_URL))
                     .bounds(startX + buttonWidth + gap, buttonsY, buttonWidth, 20)
                     .build());
             addRenderableWidget(Button.builder(Component.literal("Continue"), ignored -> continueToMenu())
