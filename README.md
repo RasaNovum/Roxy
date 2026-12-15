@@ -93,6 +93,10 @@ AMD GPUs using Mesa on Linux may show terrain-shaped gaps in shader-rendered wat
 
 Please report any major incompatibilities or bugs, along with logs, on the [GitHub Issues](https://github.com/RasaNovum/Roxy/issues) page.
 
+## Mac support
+
+Roxy supports macOS 15.4+ on Apple Silicon macs through [GLA](https://modrinth.com/mod/gla), which is a **required** dependency for mac users. In addition, you may find that [Slipstream](https://modrinth.com/mod/slipstream) improves your performance on mac and it is recommended to use both GLA and Slipstream alongside Roxy.
+
 ## License
 
 MIT. This does not relicense Voxy; Voxy remains All Rights Reserved and is not redistributed.
