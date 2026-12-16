@@ -1,5 +1,6 @@
 package net.rasanovum.roxy.patch;
 
+import net.rasanovum.roxy.compat.RoxyVertigoCompat;
 import net.rasanovum.roxy.compat.RoxyVoxyRendererReloadCompat;
 import net.rasanovum.roxy.util.RoxyClassLoaders;
 import net.rasanovum.roxy.util.RoxyReflection;
@@ -46,6 +47,7 @@ public final class RoxyVoxyLifecycle {
             Object minecraft = resolved.minecraftInstance.invoke(null);
             if (minecraft == null) return;
             Object currentLevel = resolved.level.get(minecraft);
+            RoxyVertigoCompat.tick();
             if (currentInstance != null) RoxyVoxyRendererReloadCompat.processPending();
             Object currentEngine = currentLevel == null ? null : resolved.worldEngine.invoke(null, currentLevel);
             if (currentLevel == null) {

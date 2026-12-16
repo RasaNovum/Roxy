@@ -5,6 +5,7 @@ import net.rasanovum.roxy.compat.RoxyChunksmithCompat;
 import net.rasanovum.roxy.compat.RoxyCopycatsCompat;
 import net.rasanovum.roxy.compat.RoxyCreateStaticModelCompat;
 import net.rasanovum.roxy.compat.RoxyLodEntityOcclusion;
+import net.rasanovum.roxy.compat.RoxyVertigoCompat;
 import net.rasanovum.roxy.compat.RoxyVoxyWorldgenCompat;
 import net.rasanovum.roxy.fog.RoxyVoxyFogPatch;
 import org.slf4j.Logger;
@@ -46,6 +47,7 @@ public final class RoxyCompatLifecycle {
         runGuarded(RoxyVoxyWorldgenCompat::clearQueuedPayloads);
         runGuarded(RoxyCreateStaticModelCompat::clear);
         runGuarded(RoxyCopycatsCompat::reset);
+        runGuarded(RoxyVertigoCompat::reset);
         runGuarded(RoxyFramebufferBridge::reset);
         runAll(WORLD_UNLOAD_HOOKS);
     }
@@ -55,6 +57,7 @@ public final class RoxyCompatLifecycle {
         runGuarded(RoxyChunksmithCompat::resetRendererState);
         runGuarded(RoxyVoxyWorldgenCompat::clearQueuedPayloads);
         runGuarded(RoxyCopycatsCompat::reset);
+        runGuarded(RoxyVertigoCompat::reset);
         runAll(WORLD_CHANGE_HOOKS);
     }
 

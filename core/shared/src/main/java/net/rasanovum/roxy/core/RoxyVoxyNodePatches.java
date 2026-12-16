@@ -1,5 +1,6 @@
 package net.rasanovum.roxy.core;
 
+import net.rasanovum.roxy.loader.RoxyVertigoIngestPatch;
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -139,6 +140,7 @@ public final class RoxyVoxyNodePatches {
         builder.addClassPatch(VOXY_WORLD_IMPORTER, RoxyVoxyNodePatches::patchVoxyPalettedContainerFactory);
         builder.addClassPatch(VOXY_WORLD_IMPORTER, RoxyVoxyNodePatches::patchVoxyWorldImporterDefaultBiomeProvider);
         builder.addClassPatch(VOXY_INGEST_SERVICE, RoxyVoxyNodePatches::patchVoxyIngestSnapshot);
+        builder.addClassPatch(RoxyVertigoIngestPatch.VOXY_INGEST_SERVICE, RoxyVertigoIngestPatch::patch);
         builder.addClassPatch("me/cortex/voxy/common/world/other/Mapper$StateEntry", RoxyVoxyNodePatches::patchVoxyStoredStateDataFix);
         builder.addClassPatch(RoxyIrisSamplerPatch.PIPELINE_DATA, RoxyIrisSamplerPatch::patch);
         builder.addClassPatch(RoxyIrisSamplerPatch.IRIS_UTIL, RoxyIrisSamplerPatch::patch);

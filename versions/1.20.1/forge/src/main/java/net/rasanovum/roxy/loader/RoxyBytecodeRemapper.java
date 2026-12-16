@@ -321,6 +321,7 @@ public final class RoxyBytecodeRemapper {
 
         output = patchMinecraftVersionBridges(output);
         output = RoxyFramebufferResizePatch.patchNormalRenderPipeline(output);
+        output = RoxyVertigoIngestPatch.patch(output);
         output = patchMacOSGraphicsGuard(output);
         output = patchVoxyJomlMemoryAccess(output);
         output = patchLoginSessionHook(output);
