@@ -25,6 +25,7 @@
     "RoxyFogDawnMixin",
     "RoxyFogHorizonMixin",
     "RoxyBetterFogVoxyBridgeMixin",
+    "RoxyTheSiftSkyMixin",
     "RoxyGPUBoosterConfigMixin",
     "RoxyChunksmithVoxyRadiusMixin",
     "RoxyChunksmithVoxyTargetMixin",

@@ -97,7 +97,16 @@ public final class RoxySodiumOptions {
                 .setControlHiddenWhenDisabled(false)
                 .setEnabledProvider(state -> enabled(state, voxyOptionsAvailable) && state.readBooleanOption(automaticId),
                         rollInDependencies);
-        page.addOption(automatic).addOption(start).addOption(rollIn).addOption(terrainEnabled);
+        var dimensionDenseFog = builder.createBooleanOption(ResourceLocation.fromNamespaceAndPath("roxy", "dimension_dense_fog"))
+                .setName(text("dimension_dense_fog"))
+                .setTooltip(dimensionDenseFogTooltip())
+                .setDefaultValue(true).setStorageHandler(storage)
+                .setBinding(v -> settings.dimensionDenseFog = v, () -> settings.dimensionDenseFog)
+                .setControlHiddenWhenDisabled(false)
+                .setEnabledProvider(state -> enabled(state, voxyOptionsAvailable)
+                        || (terrainFogEnabled(state, voxyOptionsAvailable)
+                        && state.readBooleanOption(terrainEnabledId)), sharedStartDependencies);
+        page.addOption(automatic).addOption(start).addOption(rollIn).addOption(terrainEnabled).addOption(dimensionDenseFog);
         return page;
     }
 
@@ -176,6 +185,14 @@ public final class RoxySodiumOptions {
                 || (RoxyFogModCompat.nativeTerrainFogAllowed() && !shadersActive())
                 ? description
                 : text("requires_mod").copy().append("\n\n").append(description);
+    }
+
+    private static Component dimensionDenseFogTooltip() {
+        Component description = text("dimension_dense_fog.tooltip");
+        if (RoxyBetterFogCompat.available()) {
+            return text("betterfog_settings").copy().append("\n\n").append(description);
+        }
+        return description;
     }
 
     private static Component tfcText(String key) {

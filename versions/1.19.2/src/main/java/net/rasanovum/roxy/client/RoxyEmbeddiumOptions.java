@@ -67,6 +67,16 @@ public final class RoxyEmbeddiumOptions {
                 () -> fogAvailable(voxy, voxyEnabled, renderingEnabled) && enabledOption.getValue()));
         group.add(fogRange(storage, "end", "roxy.fog.end", 1, 2048,
                 () -> fogAvailable(voxy, voxyEnabled, renderingEnabled) && enabledOption.getValue()));
+        OptionImpl<FogData, Boolean> dense = OptionImpl.createBuilder(Boolean.class, storage)
+                .setName(Component.translatable("roxy.fog.dimension_dense_fog"))
+                .setTooltip(Component.translatable("roxy.fog.dimension_dense_fog.tooltip"))
+                .setBinding((data, value) -> data.dimensionDenseFog = value, data -> data.dimensionDenseFog)
+                .setControl(TickBoxControl::new)
+                .build();
+        storage.denseOption = dense;
+        group.add(dynamic(dense,
+                () -> fogAvailable(voxy, voxyEnabled, renderingEnabled) && enabledOption.getValue(),
+                TickBoxControl::new));
         return group.build();
     }
 
@@ -251,6 +261,7 @@ public final class RoxyEmbeddiumOptions {
         private OptionImpl<FogData, Boolean> enabledOption;
         private OptionImpl<FogData, Integer> startOption;
         private OptionImpl<FogData, Integer> endOption;
+        private OptionImpl<FogData, Boolean> denseOption;
 
         @Override public FogData getData() { return data; }
 
@@ -260,12 +271,14 @@ public final class RoxyEmbeddiumOptions {
             settings.enabled = data.enabled;
             settings.start = data.startChunks * 16;
             settings.end = data.endChunks * 16;
+            settings.dimensionDenseFog = data.dimensionDenseFog;
             settings.normalize();
             data.set(settings);
             RoxyFogConfig.save();
             if (enabledOption != null) enabledOption.reset();
             if (startOption != null) startOption.reset();
             if (endOption != null) endOption.reset();
+            if (denseOption != null) denseOption.reset();
         }
     }
 
@@ -273,6 +286,7 @@ public final class RoxyEmbeddiumOptions {
         private boolean enabled;
         private int startChunks;
         private int endChunks;
+        private boolean dimensionDenseFog;
 
         private FogData(RoxyFogConfig.Settings settings) { set(settings); }
 
@@ -280,6 +294,7 @@ public final class RoxyEmbeddiumOptions {
             enabled = settings.enabled;
             startChunks = settings.start / 16;
             endChunks = settings.end / 16;
+            dimensionDenseFog = settings.dimensionDenseFog;
         }
     }
 

@@ -119,6 +119,10 @@ public final class RoxyEmbeddiumOptions {
                 0, 100, 1, ControlValueFormatter.percentage(),
                 (data, value) -> data.weatherRollIn = value, data -> data.weatherRollIn,
                 () -> fogAvailable(voxyAvailable) && automatic.getValue()));
+        group.add(booleanOption("dimension_dense_fog", "roxy.fog.dimension_dense_fog",
+                Component.translatable("roxy.fog.dimension_dense_fog.tooltip"), storage,
+                (data, value) -> data.dimensionDenseFog = value, data -> data.dimensionDenseFog,
+                () -> fogAvailable(voxyAvailable)));
         return group.build();
     }
 
@@ -141,7 +145,12 @@ public final class RoxyEmbeddiumOptions {
                 (data, value) -> data.endChunks = value, data -> data.endChunks,
                 () -> terrainFogAvailable(voxyStorage) && enabled.getValue());
         group.add(end);
-        storage.setOptions(enabled, start, end);
+        var dense = booleanOption("dimension_dense_fog", "roxy.fog.dimension_dense_fog",
+                Component.translatable("roxy.fog.dimension_dense_fog.tooltip"), storage,
+                (data, value) -> data.dimensionDenseFog = value, data -> data.dimensionDenseFog,
+                () -> terrainFogAvailable(voxyStorage) && enabled.getValue());
+        group.add(dense);
+        storage.setOptions(enabled, start, end, dense);
         return group.build();
     }
 
@@ -351,6 +360,7 @@ public final class RoxyEmbeddiumOptions {
             settings.automatic = data.automatic;
             settings.start = data.startChunks * 16;
             settings.weatherRollIn = data.weatherRollIn;
+            settings.dimensionDenseFog = data.dimensionDenseFog;
             RoxyFogConfig.save();
         }
     }
@@ -360,14 +370,17 @@ public final class RoxyEmbeddiumOptions {
         private OptionImpl<TerrainFogData, Boolean> enabledOption;
         private OptionImpl<TerrainFogData, Integer> startOption;
         private OptionImpl<TerrainFogData, Integer> endOption;
+        private OptionImpl<TerrainFogData, Boolean> denseOption;
 
         @Override public TerrainFogData getData() { return data; }
 
         private void setOptions(OptionImpl<TerrainFogData, Boolean> enabled,
-                OptionImpl<TerrainFogData, Integer> start, OptionImpl<TerrainFogData, Integer> end) {
+                OptionImpl<TerrainFogData, Integer> start, OptionImpl<TerrainFogData, Integer> end,
+                OptionImpl<TerrainFogData, Boolean> dense) {
             enabledOption = enabled;
             startOption = start;
             endOption = end;
+            denseOption = dense;
         }
 
         @Override public void save() {
@@ -375,12 +388,14 @@ public final class RoxyEmbeddiumOptions {
             settings.terrainEnabled = data.enabled;
             settings.terrainStart = data.startChunks * 16;
             settings.terrainEnd = data.endChunks * 16;
+            settings.dimensionDenseFog = data.dimensionDenseFog;
             settings.normalize();
             data.set(settings);
             RoxyFogConfig.save();
             if (enabledOption != null) enabledOption.reset();
             if (startOption != null) startOption.reset();
             if (endOption != null) endOption.reset();
+            if (denseOption != null) denseOption.reset();
         }
     }
 
@@ -388,6 +403,7 @@ public final class RoxyEmbeddiumOptions {
         private boolean enabled;
         private int startChunks;
         private int endChunks;
+        private boolean dimensionDenseFog;
 
         private TerrainFogData(RoxyFogConfig.Settings settings) { set(settings); }
 
@@ -395,6 +411,7 @@ public final class RoxyEmbeddiumOptions {
             enabled = settings.terrainEnabled;
             startChunks = settings.terrainStart / 16;
             endChunks = settings.terrainEnd / 16;
+            dimensionDenseFog = settings.dimensionDenseFog;
         }
     }
 
@@ -402,10 +419,12 @@ public final class RoxyEmbeddiumOptions {
         private boolean automatic;
         private int startChunks;
         private int weatherRollIn;
+        private boolean dimensionDenseFog;
         private FogData(RoxyFogConfig.Settings settings) {
             automatic = settings.automatic;
             startChunks = settings.start / 16;
             weatherRollIn = settings.weatherRollIn;
+            dimensionDenseFog = settings.dimensionDenseFog;
         }
     }
 

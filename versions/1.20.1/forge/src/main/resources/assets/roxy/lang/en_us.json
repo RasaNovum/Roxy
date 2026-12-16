@@ -19,6 +19,8 @@
   "roxy.fog.requires_mod": "Requires Fog.",
   "roxy.fog.chunks": "%s chunks",
   "roxy.fog.percent": "%s%%",
+  "roxy.fog.dimension_dense_fog": "Dimension Dense Fog",
+  "roxy.fog.dimension_dense_fog.tooltip": "Pull fog start and end distance 50% closer in dimensions that use dense fog, such as the Nether.",
   "roxy.terrain_fog.enabled": "Terrain Fog",
   "roxy.terrain_fog.enabled.tooltip": "Add fog to distant Voxy terrain when shaders are disabled and Fog is not installed.",
   "roxy.terrain_fog.start": "Fog start",

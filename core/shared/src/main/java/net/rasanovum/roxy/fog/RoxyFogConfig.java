@@ -47,6 +47,10 @@ public final class RoxyFogConfig {
             if (terrainEnabled != null && terrainEnabled.isJsonPrimitive() && terrainEnabled.getAsJsonPrimitive().isBoolean()) {
                 result.terrainEnabled = terrainEnabled.getAsBoolean();
             }
+            JsonElement dimensionDenseFog = input.get("dimensionDenseFog");
+            if (dimensionDenseFog != null && dimensionDenseFog.isJsonPrimitive() && dimensionDenseFog.getAsJsonPrimitive().isBoolean()) {
+                result.dimensionDenseFog = dimensionDenseFog.getAsBoolean();
+            }
             JsonElement start = input.get("start");
             if (start != null && start.isJsonPrimitive() && start.getAsJsonPrimitive().isNumber()) {
                 result.start = start.getAsInt();
@@ -109,6 +113,7 @@ public final class RoxyFogConfig {
         public int start = DEFAULT_START_CHUNKS * 16;
         public int weatherRollIn = DEFAULT_WEATHER_ROLL_IN;
         public boolean terrainEnabled = true;
+        public boolean dimensionDenseFog = true;
 
         public void normalize() {
             start = Math.max(0, Math.min(8176, start)) / 16 * 16;
@@ -117,6 +122,17 @@ public final class RoxyFogConfig {
 
         public float computeStart(float voxyDistance) {
             return Math.max(0.0F, Math.min(start, voxyDistance - Math.min(16.0F, voxyDistance)));
+        }
+
+        public RoxyFogRange applyDimensionDenseFog(float startDistance, float endDistance, boolean denseDimensionFog) {
+            if (!Float.isFinite(startDistance) || !Float.isFinite(endDistance) || endDistance <= 0.0F) return null;
+            float clampedStart = Math.max(0.0F, Math.min(startDistance, endDistance - Math.min(16.0F, endDistance)));
+            if (!denseDimensionFog || !dimensionDenseFog) {
+                return endDistance > clampedStart ? new RoxyFogRange(clampedStart, endDistance) : null;
+            }
+            float denseEnd = Math.max(16.0F, endDistance * 0.5F);
+            float denseStart = Math.max(0.0F, Math.min(clampedStart * 0.5F, denseEnd - Math.min(16.0F, denseEnd)));
+            return denseEnd > denseStart ? new RoxyFogRange(denseStart, denseEnd) : null;
         }
 
         public RoxyFogRange apply(RoxyFogRange range, float voxyDistance) {

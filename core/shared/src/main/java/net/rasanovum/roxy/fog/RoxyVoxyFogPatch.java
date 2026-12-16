@@ -76,7 +76,7 @@ public final class RoxyVoxyFogPatch {
         if (!noFluid) return;
         if (RoxyBetterFogCompat.available()) return;
         boolean fogMod = RoxyFogModCompat.fogActive();
-        if (shouldPreserveEnvironmentalBaseline(fogMod, thickDimensionFog, originalStart, originalEnd, viewDistance)) {
+        if (shouldPreserveEnvironmentalBaseline(fogMod, thickDimensionFog, originalStart, originalEnd, start, end, viewDistance)) {
             trace("preserved environmental baseline", originalStart, originalEnd, start, end, start, end, 0.0F);
             return;
         }
@@ -101,45 +101,41 @@ public final class RoxyVoxyFogPatch {
             Object pipeline = current.pipeline.get(renderer);
             if (pipeline != null && pipeline.getClass().getName().equals("me.cortex.voxy.client.core.NormalRenderPipeline")) {
                 float lodDistance = current.renderDistance.getFloat(config) * 512.0F;
-                boolean modModifiedFog = Math.abs(start - originalStart) > 0.01F
-                        || Math.abs(end - originalEnd) > 0.01F
-                        || shape != originalShape;
-                if (!modModifiedFog && builtinTerrainFogAllowed() && Float.isFinite(lodDistance) && lodDistance > 16.0F) {
-                    RoxyFogConfig.Settings terrainFog = RoxyFogConfig.get();
-                    RoxyFogRange thickRange = thickDimensionFog
-                            ? computeThickDimensionFog(start, end, viewDistance, lodDistance, terrainFog)
-                            : null;
-                    float terrainStart = thickRange != null ? thickRange.start() : terrainFog.computeStart(lodDistance);
-                    float terrainEnd = thickRange != null ? thickRange.end() : lodDistance;
+                boolean denseDimensionFog = isDenseDimensionFog(fogMod, thickDimensionFog, originalEnd, end, viewDistance);
+                RoxyFogConfig.Settings settings = RoxyFogConfig.get();
+                if (builtinTerrainFogAllowed() && Float.isFinite(lodDistance) && lodDistance > 16.0F) {
+                    RoxyFogRange terrainRange = computeTerrainFogRange(lodDistance, denseDimensionFog, settings);
                     FogSetter setter = getFogSetter();
-                    if (setter != null && Float.isFinite(terrainStart) && Float.isFinite(terrainEnd)
-                            && terrainStart >= 0.0F && terrainEnd > terrainStart) {
-                        setter.start.invoke(null, terrainStart);
-                        setter.end.invoke(null, terrainEnd);
+                    if (setter != null && terrainRange != null) {
+                        setter.start.invoke(null, terrainRange.start());
+                        setter.end.invoke(null, terrainRange.end());
                         RoxyFogParameters nativeFog = RoxyFogParameters.current();
                         nativeTerrainFogColour[0] = nativeFog.red();
                         nativeTerrainFogColour[1] = nativeFog.green();
                         nativeTerrainFogColour[2] = nativeFog.blue();
                         nativeTerrainFogColour[3] = nativeFog.alpha();
-                        nativeTerrainFogStart = terrainStart;
-                        nativeTerrainFogEnd = terrainEnd;
+                        nativeTerrainFogStart = terrainRange.start();
+                        nativeTerrainFogEnd = terrainRange.end();
                         nativeTerrainFogShape = shape;
                         terrainFogRequested = true;
                         extendedFogMode = shape == 1 ? 2 : 1;
                         return;
                     }
                 }
+                if (RoxyFogModCompat.nativeTerrainFogAllowed() && !settings.terrainEnabled) {
+                    setNoFog();
+                    return;
+                }
                 RoxyFogRange range;
-                if (thickDimensionFog) {
-                    range = (!RoxyFogModCompat.nativeTerrainFogAllowed() || RoxyFogConfig.get().terrainEnabled)
-                            ? computeThickDimensionFog(start, end, viewDistance, lodDistance, RoxyFogConfig.get())
-                            : null;
+                if (denseDimensionFog && RoxyFogModCompat.supportedModPresent()) {
+                    range = computeDimensionFogModRange(lodDistance, settings, fogMod, level, tick, rain, thunder, partialTick, viewDistance);
+                } else if (denseDimensionFog) {
+                    range = computeTerrainFogRange(lodDistance, true, settings);
                 } else {
                     range = fogMod ? RoxyFogRange.extendModified(start, end, viewDistance, lodDistance)
                             : RoxyFogRange.extend(originalStart, originalEnd, originalShape, start, end, shape, viewDistance, lodDistance);
                     if (range != null && RoxyFogModCompat.supportedModPresent()) {
                         float voxyDistance = Math.round(lodDistance / 32.0F) * 32.0F;
-                        var settings = RoxyFogConfig.get();
                         range = settings.apply(range, voxyDistance);
                         float progress = RoxyWeatherFog.fallbackProgress(rain, thunder);
                         if (fogMod) progress = RoxyFogModCompat.weatherProgress(partialTick, progress);
@@ -166,48 +162,96 @@ public final class RoxyVoxyFogPatch {
         }
     }
 
-    static boolean shouldPreserveEnvironmentalBaseline(
-            boolean fogModActive,
-            float originalStart,
-            float originalEnd,
-            float viewDistance
-    ) {
-        return shouldPreserveEnvironmentalBaseline(fogModActive, false, originalStart, originalEnd, viewDistance);
-    }
-
-    static boolean shouldPreserveEnvironmentalBaseline(
+    private static boolean shouldPreserveEnvironmentalBaseline(
             boolean fogModActive,
             boolean thickDimensionFog,
             float originalStart,
             float originalEnd,
+            float start,
+            float end,
             float viewDistance
     ) {
         if (fogModActive) return false;
-        if (thickDimensionFog) return originalStart < 0.0F || originalEnd < 10.0F;
-        return originalStart < 0.0F || originalEnd < viewDistance - 0.01F;
+        float effectiveStart = Float.isFinite(originalStart) && Float.isFinite(start)
+                ? Math.min(originalStart, start)
+                : (Float.isFinite(start) ? start : originalStart);
+        float effectiveEnd = Float.isFinite(originalEnd) && Float.isFinite(end)
+                ? Math.min(originalEnd, end)
+                : (Float.isFinite(end) ? end : originalEnd);
+        if (!Float.isFinite(effectiveEnd)) return false;
+        if (thickDimensionFog) {
+            return effectiveEnd < 10.0F || (effectiveStart < 0.0F && effectiveEnd <= 24.0F);
+        }
+        return effectiveEnd <= 24.0F || (effectiveStart < 0.0F && effectiveEnd <= 32.0F);
     }
 
-    static RoxyFogRange computeThickDimensionFog(
-            float start,
+    private static boolean isDenseDimensionFog(
+            boolean fogModActive,
+            boolean thickDimensionFog,
+            float originalEnd,
             float end,
-            float viewDistance,
+            float viewDistance
+    ) {
+        if (thickDimensionFog) return true;
+        if (fogModActive || !Float.isFinite(viewDistance) || viewDistance <= 0.0F) return false;
+        float effectiveEnd = Float.isFinite(originalEnd) && Float.isFinite(end)
+                ? Math.min(originalEnd, end)
+                : (Float.isFinite(end) ? end : originalEnd);
+        return Float.isFinite(effectiveEnd) && effectiveEnd < viewDistance * 0.85F;
+    }
+
+    private static RoxyFogRange computeTerrainFogRange(
             float lodDistance,
+            boolean denseDimensionFog,
             RoxyFogConfig.Settings settings
     ) {
-        if (!Float.isFinite(start) || !Float.isFinite(end)
-                || !Float.isFinite(viewDistance) || !Float.isFinite(lodDistance)
-                || viewDistance <= 0.0F || lodDistance <= 16.0F || end <= start) {
-            return null;
+        if (!Float.isFinite(lodDistance) || lodDistance <= 16.0F) return null;
+        RoxyFogConfig.Settings current = settings == null ? new RoxyFogConfig.Settings() : settings;
+        float baseStart = current.computeStart(lodDistance);
+        return current.applyDimensionDenseFog(baseStart, lodDistance, denseDimensionFog);
+    }
+
+    private static RoxyFogRange computeDimensionFogModRange(
+            float lodDistance,
+            RoxyFogConfig.Settings settings,
+            boolean fogMod,
+            Object level,
+            double tick,
+            float rain,
+            float thunder,
+            float partialTick,
+            float viewDistance
+    ) {
+        if (!Float.isFinite(lodDistance) || lodDistance <= 16.0F) return null;
+        float voxyDistance = lodDistance >= 32.0F ? Math.round(lodDistance / 32.0F) * 32.0F : lodDistance;
+        RoxyFogRange range = computeTerrainFogRange(voxyDistance, true, settings);
+        if (range == null) return null;
+        if (fogMod) {
+            float progress = RoxyWeatherFog.fallbackProgress(rain, thunder);
+            progress = RoxyFogModCompat.weatherProgress(partialTick, progress);
+            range = WEATHER.apply(range, level, tick, settings.automatic ? progress : 0, settings.weatherRollIn, viewDistance);
         }
-        double scale = Math.sqrt(Math.max(1.0, (double) lodDistance / viewDistance));
-        float scaledEnd = (float) (end * scale * 1.5);
-        float netherEnd = Math.min(lodDistance, Math.max(viewDistance * 2.0F, scaledEnd));
-        float configuredStart = settings == null ? 0.0F : settings.computeStart(netherEnd) * 0.35F;
-        float netherStart = Math.max(Math.max(0.0F, start), Math.min(netherEnd * 0.2F, configuredStart));
-        if (!Float.isFinite(netherStart) || !Float.isFinite(netherEnd) || netherEnd - netherStart <= 1.0F) {
-            return null;
+        return range;
+    }
+
+    public static boolean shouldSkipPostPassSkyOverlay() {
+        Accessors current = getAccessors();
+        if (current == null) return false;
+        try {
+            Object renderer = current.getNullable.invoke(null);
+            if (renderer == null) return false;
+            Object config = current.config.get(null);
+            if (config == null || !(Boolean) current.renderingEnabled.invoke(config)) return false;
+            Object pipeline = current.pipeline.get(renderer);
+            if (pipeline == null || !pipeline.getClass().getName().equals("me.cortex.voxy.client.core.IrisVoxyRenderPipeline")) {
+                return false;
+            }
+            if (current.irisPipelineData == null || current.irisRenderToVanillaDepth == null) return true;
+            Object data = current.irisPipelineData.get(pipeline);
+            return data == null || !current.irisRenderToVanillaDepth.getBoolean(data);
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException exception) {
+            return false;
         }
-        return new RoxyFogRange(netherStart, netherEnd);
     }
 
     private static void trace(String result, float baselineStart, float baselineEnd, float eventStart,
@@ -453,6 +497,16 @@ public final class RoxyVoxyFogPatch {
                 Class<?> configClass = Class.forName(VOXY_CONFIG, false, loader);
                 Field pipeline = Class.forName("me.cortex.voxy.client.core.VoxyRenderSystem", false, loader).getDeclaredField("pipeline");
                 pipeline.setAccessible(true);
+                Field irisPipelineData = null;
+                Field irisRenderToVanillaDepth = null;
+                try {
+                    irisPipelineData = Class.forName("me.cortex.voxy.client.core.IrisVoxyRenderPipeline", false, loader)
+                            .getDeclaredField("data");
+                    irisPipelineData.setAccessible(true);
+                    irisRenderToVanillaDepth = Class.forName("me.cortex.voxy.client.iris.IrisVoxyRenderPipelineData", false, loader)
+                            .getField("renderToVanillaDepth");
+                } catch (ReflectiveOperationException | LinkageError ignored) {
+                }
                 current = new Accessors(
                         bridge.getMethod("getNullable"),
                         configClass.getField("CONFIG"),
@@ -460,6 +514,8 @@ public final class RoxyVoxyFogPatch {
                         configClass.getField("useEnvironmentalFog"),
                         configClass.getField("sectionRenderDistance"),
                         pipeline,
+                        irisPipelineData,
+                        irisRenderToVanillaDepth,
                         Class.forName("me.cortex.voxy.client.core.util.IrisUtil", false, loader)
                                 .getMethod("irisShaderPackEnabled")
                 );
@@ -478,7 +534,8 @@ public final class RoxyVoxyFogPatch {
     }
 
     private record Accessors(Method getNullable, Field config, Method renderingEnabled, Field environmentalFog,
-                             Field renderDistance, Field pipeline, Method shaderPackEnabled) {
+                             Field renderDistance, Field pipeline, Field irisPipelineData, Field irisRenderToVanillaDepth,
+                             Method shaderPackEnabled) {
     }
 
     private record FogSetter(Method start, Method end) {

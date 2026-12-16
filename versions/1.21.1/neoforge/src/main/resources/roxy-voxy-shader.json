@@ -21,6 +21,7 @@
         "RoxySoftwareRasterizerMixin",
         "RoxyFogRendererMixin",
         "RoxyBetterFogVoxyBridgeMixin",
+        "RoxyTheSiftSkyMixin",
         "RoxyFogWeatherMixin",
         "RoxyFogDawnMixin",
         "RoxyFogHorizonMixin",

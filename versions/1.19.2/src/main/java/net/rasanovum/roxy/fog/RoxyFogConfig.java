@@ -58,11 +58,23 @@ public final class RoxyFogConfig {
         public boolean enabled = true;
         public int start = 12 * 16;
         public int end = 64 * 16;
+        public boolean dimensionDenseFog = true;
 
         public void normalize() {
             start = Math.max(0, Math.min(32752, start)) / 16 * 16;
             end = Math.max(16, Math.min(32768, end)) / 16 * 16;
             if (start >= end) start = end - 16;
+        }
+
+        public RoxyFogRange applyDimensionDenseFog(float startDistance, float endDistance, boolean denseDimensionFog) {
+            if (!Float.isFinite(startDistance) || !Float.isFinite(endDistance) || endDistance <= 0.0F) return null;
+            float clampedStart = Math.max(0.0F, Math.min(startDistance, endDistance - Math.min(16.0F, endDistance)));
+            if (!denseDimensionFog || !dimensionDenseFog) {
+                return endDistance > clampedStart ? new RoxyFogRange(clampedStart, endDistance) : null;
+            }
+            float denseEnd = Math.max(16.0F, endDistance * 0.5F);
+            float denseStart = Math.max(0.0F, Math.min(clampedStart * 0.5F, denseEnd - Math.min(16.0F, denseEnd)));
+            return denseEnd > denseStart ? new RoxyFogRange(denseStart, denseEnd) : null;
         }
     }
 }

@@ -7,7 +7,6 @@ import org.gradle.api.tasks.JavaExec
 import org.gradle.api.tasks.SourceSetContainer
 import org.gradle.api.tasks.Sync
 import org.gradle.api.tasks.compile.JavaCompile
-import org.gradle.api.tasks.testing.Test
 import org.gradle.jvm.tasks.Jar
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.jvm.toolchain.JavaToolchainService
@@ -550,17 +549,11 @@ fun Project.configureFabricRoxyTarget(mcVersion: String) {
     plugins.withId("java") {
         dependencies {
             add("implementation", project(":core"))
-            add("testImplementation", "org.junit.jupiter:junit-jupiter:5.11.4")
-            add("testRuntimeOnly", "org.junit.platform:junit-platform-launcher:1.11.4")
         }
         plugins.withId("fabric-loom") {
             dependencies {
                 add("include", "net.rasanovum.rosetta:rosetta-$mcVersion-fabric:0.2.0")
             }
-        }
-
-        tasks.withType<Test>().configureEach {
-            useJUnitPlatform()
         }
 
         val coreProject = rootProject.project(":core")
@@ -1020,12 +1013,6 @@ project(":1.21.1:neoforge") {
     dependencies {
         add("implementation", project(":core"))
         add(sodiumCompileApi.name, "maven.modrinth:sodium:mc1.21.1-0.8.12-neoforge")
-        add("testImplementation", "org.junit.jupiter:junit-jupiter:5.11.4")
-        add("testRuntimeOnly", "org.junit.platform:junit-platform-launcher:1.11.4")
-    }
-    tasks.withType<Test>().configureEach {
-        useJUnitPlatform()
-        workingDir = layout.buildDirectory.get().asFile
     }
     val sodiumApiDirectory = layout.buildDirectory.dir("roxy-sodium-api")
     val extractSodiumCompileApi = tasks.register<Copy>("extractSodiumCompileApi") {

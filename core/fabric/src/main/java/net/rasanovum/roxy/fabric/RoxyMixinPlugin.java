@@ -59,6 +59,9 @@ public final class RoxyMixinPlugin implements IMixinConfigPlugin {
         if (mixinClassName.endsWith(".RoxyBetterFogVoxyBridgeMixin")) {
             return platform.isModLoaded("betterfog");
         }
+        if (mixinClassName.endsWith(".RoxyTheSiftSkyMixin")) {
+            return platform.isModLoaded("the_sift");
+        }
         if (mixinClassName.endsWith(".RoxyGPUBoosterConfigMixin")) {
             return platform.isModLoaded("gpu_booster");
         }

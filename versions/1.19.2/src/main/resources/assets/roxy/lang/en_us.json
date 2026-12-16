@@ -5,5 +5,7 @@
   "roxy.fog.start.tooltip": "Distance in chunks where terrain fog begins.",
   "roxy.fog.end": "Fog end",
   "roxy.fog.end.tooltip": "Distance in chunks where terrain fog reaches full strength.",
+  "roxy.fog.dimension_dense_fog": "Dimension Dense Fog",
+  "roxy.fog.dimension_dense_fog.tooltip": "Pull fog start and end distance 50% closer in dimensions that use dense fog, such as the Nether.",
   "roxy.fog.chunks": "%s chunks"
 }

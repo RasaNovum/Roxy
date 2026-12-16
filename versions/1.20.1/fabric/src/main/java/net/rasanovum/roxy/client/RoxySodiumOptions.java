@@ -194,6 +194,8 @@ public final class RoxySodiumOptions {
         group.add(integerOption("roxy.fog.weather_roll_in", fogTooltip("weather_roll_in.tooltip"), storage, 0, 100, 1,
                 ControlValueFormatter.percentage(),
                 (data, value) -> data.weatherRollIn = value, data -> data.weatherRollIn, available));
+        group.add(booleanOption("roxy.fog.dimension_dense_fog", fogTooltip("dimension_dense_fog.tooltip"), storage,
+                (data, value) -> data.dimensionDenseFog = value, data -> data.dimensionDenseFog, available));
         return group.build();
     }
 
@@ -205,6 +207,8 @@ public final class RoxySodiumOptions {
         group.add(integerOption("roxy.fog.start", terrainFogTooltip("start.tooltip"), storage, 0, 511, 1,
                 ControlValueFormatter.translateVariable("roxy.fog.chunks"),
                 (data, value) -> data.startChunks = value, data -> data.startChunks, available));
+        group.add(booleanOption("roxy.fog.dimension_dense_fog", terrainFogTooltip("dimension_dense_fog.tooltip"), storage,
+                (data, value) -> data.dimensionDenseFog = value, data -> data.dimensionDenseFog, available));
         return group.build();
     }
 
@@ -420,6 +424,7 @@ public final class RoxySodiumOptions {
             settings.automatic = data.automatic;
             settings.start = data.startChunks * 16;
             settings.weatherRollIn = data.weatherRollIn;
+            settings.dimensionDenseFog = data.dimensionDenseFog;
             settings.normalize();
             data.set(settings);
             RoxyFogConfig.save();
@@ -439,6 +444,7 @@ public final class RoxySodiumOptions {
             RoxyFogConfig.Settings settings = RoxyFogConfig.get();
             settings.terrainEnabled = data.enabled;
             settings.start = data.startChunks * 16;
+            settings.dimensionDenseFog = data.dimensionDenseFog;
             settings.normalize();
             data.set(settings);
             RoxyFogConfig.save();
@@ -448,6 +454,7 @@ public final class RoxySodiumOptions {
     private static final class TerrainFogData {
         private boolean enabled;
         private int startChunks;
+        private boolean dimensionDenseFog;
 
         private TerrainFogData(RoxyFogConfig.Settings settings) {
             set(settings);
@@ -456,6 +463,7 @@ public final class RoxySodiumOptions {
         private void set(RoxyFogConfig.Settings settings) {
             enabled = settings.terrainEnabled;
             startChunks = settings.start / 16;
+            dimensionDenseFog = settings.dimensionDenseFog;
         }
     }
 
@@ -463,6 +471,7 @@ public final class RoxySodiumOptions {
         private boolean automatic;
         private int startChunks;
         private int weatherRollIn;
+        private boolean dimensionDenseFog;
 
         private FogData(RoxyFogConfig.Settings settings) {
             set(settings);
@@ -472,6 +481,7 @@ public final class RoxySodiumOptions {
             automatic = settings.automatic;
             startChunks = settings.start / 16;
             weatherRollIn = settings.weatherRollIn;
+            dimensionDenseFog = settings.dimensionDenseFog;
         }
     }
 }

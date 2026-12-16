@@ -29,7 +29,6 @@ public final class RoxyVoxyRendererReloadCompat {
     private static final long MAX_DEFER_NANOS = 5_000_000_000L;
     private static final int MAX_RETRIES = 4;
     private static final long FAILURE_LOG_INTERVAL_MILLIS = 5000L;
-    private static volatile long quietIntervalNanos = QUIET_INTERVAL_NANOS;
     private static volatile Accessors accessors;
     private static volatile boolean accessorsLookupAttempted;
     private static volatile boolean accessorsFailureLogged;
@@ -248,15 +247,14 @@ public final class RoxyVoxyRendererReloadCompat {
             long monotonicNow = System.nanoTime();
             long quietNanos = monotonicNow - pending.lastRequestedAtNanos;
             long deferredNanos = monotonicNow - pending.firstRequestedAtNanos;
-            long requiredQuietNanos = quietIntervalNanos;
-            if (quietNanos < requiredQuietNanos && deferredNanos < MAX_DEFER_NANOS) return;
+            if (quietNanos < QUIET_INTERVAL_NANOS && deferredNanos < MAX_DEFER_NANOS) return;
 
             if (!PENDING.compareAndSet(pending, null)) return;
             try {
                 RoxyCompatLifecycle.onRendererShutdown();
                 pending.shutdownRenderer.invoke(expectedLevelRenderer);
                 pending.createRenderer.invoke(expectedLevelRenderer);
-                if (quietNanos >= requiredQuietNanos) {
+                if (quietNanos >= QUIET_INTERVAL_NANOS) {
                     LOGGER.info("Applied deferred Voxy renderer reload after the client render state stabilized");
                 } else {
                     LOGGER.warn("Applied deferred Voxy renderer reload after the maximum stabilization wait elapsed");
@@ -387,29 +385,6 @@ public final class RoxyVoxyRendererReloadCompat {
                     : current.getCause();
         }
         return false;
-    }
-
-    static boolean isQuarantinedForTest(Object world, Object levelRenderer) {
-        return isQuarantined(world, levelRenderer);
-    }
-
-    static void configureForTest(Method minecraftInstance, Field level, Field levelRenderer, Method allChanged, long quietNanos) {
-        resetForTest();
-        accessors = new Accessors(minecraftInstance, level, levelRenderer, allChanged);
-        accessorsLookupAttempted = true;
-        quietIntervalNanos = quietNanos;
-    }
-
-    static void resetForTest() {
-        IRIS_RELOAD.remove();
-        PENDING.set(null);
-        QUARANTINE.set(null);
-        RELOAD_GENERATION.set(0L);
-        LAST_FAILURE_AT.set(0L);
-        accessors = null;
-        accessorsLookupAttempted = false;
-        accessorsFailureLogged = false;
-        quietIntervalNanos = QUIET_INTERVAL_NANOS;
     }
 
     private static Accessors getAccessors() {

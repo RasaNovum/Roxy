@@ -505,14 +505,6 @@ public final class RoxyVertigoCompat {
             return processed;
         }
 
-        int pendingCount() {
-            return pendingIngest.size();
-        }
-
-        int unloadedCount() {
-            return unloadedSections.size();
-        }
-
         void clear() {
             pendingIngest.clear();
             unloadedSections.clear();

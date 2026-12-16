@@ -19,15 +19,6 @@ public final class RoxyFogModCompat {
 
     private RoxyFogModCompat() {}
 
-    static void resetForTest() {
-        accessors = null;
-        attempted = false;
-        weather = null;
-        weatherAttempted = false;
-        apiWarningLogged = false;
-        weatherWarningLogged = false;
-    }
-
     public static boolean supportedModPresent() {
         return loaded("fog") || loaded("nomansland");
     }
