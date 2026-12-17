@@ -294,6 +294,7 @@ public final class RoxyBytecodeRemapper {
         registerPatch(map, "me/cortex/voxy/client/core/NormalRenderPipeline", RoxyBytecodeRemapper::patchVoxyNormalFogSetup);
         registerPatch(map, RoxyFramebufferResizePatch.NORMAL_RENDER_PIPELINE, RoxyFramebufferResizePatch::patchNormalRenderPipeline);
         registerPatch(map, RoxyVertigoIngestPatch.VOXY_INGEST_SERVICE, RoxyVertigoIngestPatch::patch);
+        registerPatch(map, RoxyIntelPrefixSumPatch.MDIC_SECTION_RENDERER, RoxyIntelPrefixSumPatch::patch);
         registerPatch(map, VOXY_WORLD_MIXIN, RoxyBytecodeRemapper::patchVoxyWorldCallback);
         registerPatch(map, VOXY_NODE_STORE, RoxyBytecodeRemapper::patchVoxyNodeStore);
         registerPatch(map, VOXY_ALLOCATION_LIST, RoxyBytecodeRemapper::patchVoxyAllocationList);

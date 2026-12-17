@@ -962,6 +962,7 @@ project(":1.21.11") {
         dependsOn(coreProject.tasks.named("classes"))
         from(coreMainOutput) {
             include("net/rasanovum/roxy/loader/RoxyFramebufferResizePatch*.class")
+            include("net/rasanovum/roxy/loader/RoxyIntelPrefixSumPatch*.class")
             include("net/rasanovum/roxy/loader/RoxyVertigoIngestPatch*.class")
             include("net/rasanovum/roxy/compat/RoxyVertigoCompat*.class")
             include("net/rasanovum/roxy/loader/RoxyJomlMemory*.class")
