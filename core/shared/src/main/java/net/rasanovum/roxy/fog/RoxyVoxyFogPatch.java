@@ -101,6 +101,23 @@ public final class RoxyVoxyFogPatch {
             Object pipeline = current.pipeline.get(renderer);
             if (pipeline != null && pipeline.getClass().getName().equals("me.cortex.voxy.client.core.NormalRenderPipeline")) {
                 float lodDistance = current.renderDistance.getFloat(config) * 512.0F;
+                if (RoxyFogModCompat.nativeTerrainFogAllowed()
+                        && isModTightenedFog(fogMod, thickDimensionFog, originalStart, originalEnd, start, end, viewDistance)) {
+                    if (builtinTerrainFogAllowed()) {
+                        RoxyFogParameters nativeFog = RoxyFogParameters.current();
+                        nativeTerrainFogColour[0] = nativeFog.red();
+                        nativeTerrainFogColour[1] = nativeFog.green();
+                        nativeTerrainFogColour[2] = nativeFog.blue();
+                        nativeTerrainFogColour[3] = nativeFog.alpha();
+                        nativeTerrainFogStart = start;
+                        nativeTerrainFogEnd = end;
+                        nativeTerrainFogShape = shape;
+                        terrainFogRequested = true;
+                        extendedFogMode = shape == 1 ? 2 : 1;
+                    }
+                    trace("preserved mod fog", originalStart, originalEnd, start, end, start, end, lodDistance);
+                    return;
+                }
                 boolean denseDimensionFog = isDenseDimensionFog(fogMod, thickDimensionFog, originalEnd, end, viewDistance);
                 RoxyFogConfig.Settings settings = RoxyFogConfig.get();
                 if (builtinTerrainFogAllowed() && Float.isFinite(lodDistance) && lodDistance > 16.0F) {
@@ -183,6 +200,27 @@ public final class RoxyVoxyFogPatch {
             return effectiveEnd < 10.0F || (effectiveStart < 0.0F && effectiveEnd <= 24.0F);
         }
         return effectiveEnd <= 24.0F || (effectiveStart < 0.0F && effectiveEnd <= 32.0F);
+    }
+
+    private static boolean isModTightenedFog(
+            boolean fogModActive,
+            boolean thickDimensionFog,
+            float originalStart,
+            float originalEnd,
+            float start,
+            float end,
+            float viewDistance
+    ) {
+        if (fogModActive || thickDimensionFog) return false;
+        if (!Float.isFinite(originalStart) || !Float.isFinite(originalEnd)
+                || !Float.isFinite(start) || !Float.isFinite(end)
+                || end <= start) {
+            return false;
+        }
+        boolean endTightened = end < originalEnd - 0.5F;
+        boolean startTightened = start < originalStart - 0.5F
+                && (!Float.isFinite(viewDistance) || viewDistance <= 0.0F || end <= viewDistance + 0.5F);
+        return endTightened || startTightened;
     }
 
     private static boolean isDenseDimensionFog(
@@ -325,8 +363,17 @@ public final class RoxyVoxyFogPatch {
             if (!Float.isFinite(lodEnd) || lodEnd <= 0.0F) return;
             float start = Float.isFinite(nativeTerrainFogStart) ? nativeTerrainFogStart : RoxyFogConfig.get().computeStart(lodEnd);
             float end = Float.isFinite(nativeTerrainFogEnd) ? nativeTerrainFogEnd : lodEnd;
-            if (!Float.isFinite(start) || !Float.isFinite(end) || end <= start) return;
             RoxyFogParameters fog = viewportFogParameters(viewport);
+            if (fog != null) {
+                float envStart = fog.environmentalStart();
+                float envEnd = fog.environmentalEnd();
+                if (Float.isFinite(envStart) && Float.isFinite(envEnd) && envEnd > envStart
+                        && (envEnd < end - 1.0F || (envStart < start - 1.0F && envEnd <= end + 1.0F))) {
+                    start = envStart;
+                    end = envEnd;
+                }
+            }
+            if (!Float.isFinite(start) || !Float.isFinite(end) || end <= start) return;
             float red = fog == null ? nativeTerrainFogColour[0] : fog.red();
             float green = fog == null ? nativeTerrainFogColour[1] : fog.green();
             float blue = fog == null ? nativeTerrainFogColour[2] : fog.blue();
