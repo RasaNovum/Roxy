@@ -10,13 +10,21 @@ import net.minecraftforge.fml.loading.FMLPaths;
 
 public final class RoxyFogConfig {
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
-    private static Settings settings;
+    private static volatile Settings settings;
 
     private RoxyFogConfig() {}
 
-    public static synchronized Settings get() {
-        if (settings == null) settings = read(FMLPaths.CONFIGDIR.get().resolve("roxy-fog.json"));
-        return settings;
+    public static Settings get() {
+        Settings cached = settings;
+        if (cached != null) return cached;
+        synchronized (RoxyFogConfig.class) {
+            cached = settings;
+            if (cached == null) {
+                cached = read(FMLPaths.CONFIGDIR.get().resolve("roxy-fog.json"));
+                settings = cached;
+            }
+            return cached;
+        }
     }
 
     public static Settings read(Path path) {

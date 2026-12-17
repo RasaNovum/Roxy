@@ -1,8 +1,14 @@
 package net.rasanovum.roxy.fog;
 
-import java.lang.reflect.Method;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 
 public final class RoxyFogParameters {
+    private static final RoxyFogParameters FALLBACK = new RoxyFogParameters(0.0F, 1.0E9F, 0.0F, 0.0F, 0.0F, 1.0F);
+    private static volatile FogGetters fogGetters;
+    private static volatile boolean lookupFailed;
+
     private final float environmentalStart;
     private final float environmentalEnd;
     private final float red;
@@ -28,17 +34,11 @@ public final class RoxyFogParameters {
 
     public static RoxyFogParameters current() {
         try {
-            Class<?> renderSystem = Class.forName(
-                    "com.mojang.blaze3d.systems.RenderSystem",
-                    false,
-                    findMinecraftLoader()
-            );
-            Method getStart = renderSystem.getMethod("getShaderFogStart");
-            Method getEnd = renderSystem.getMethod("getShaderFogEnd");
-            Method getColor = renderSystem.getMethod("getShaderFogColor");
-            float start = ((Number) getStart.invoke(null)).floatValue();
-            float end = ((Number) getEnd.invoke(null)).floatValue();
-            float[] color = (float[]) getColor.invoke(null);
+            FogGetters getters = getters();
+            if (getters == null) return FALLBACK;
+            float start = (float) getters.getStart.invokeExact();
+            float end = (float) getters.getEnd.invokeExact();
+            float[] color = (float[]) getters.getColor.invokeExact();
             if (color == null || color.length < 3) {
                 return new RoxyFogParameters(start, end, 0.0F, 0.0F, 0.0F, 1.0F);
             }
@@ -50,9 +50,42 @@ public final class RoxyFogParameters {
                     color[2],
                     color.length > 3 ? color[3] : 1.0F
             );
-        } catch (ReflectiveOperationException exception) {
-            throw new IllegalStateException("Unable to read Minecraft's current fog state", exception);
+        } catch (Throwable throwable) {
+            if (throwable instanceof Error error && !(error instanceof LinkageError)) throw error;
+            return FALLBACK;
         }
+    }
+
+    private static FogGetters getters() {
+        FogGetters resolved = fogGetters;
+        if (resolved != null || lookupFailed) return resolved;
+        synchronized (RoxyFogParameters.class) {
+            resolved = fogGetters;
+            if (resolved != null || lookupFailed) return resolved;
+            try {
+                Class<?> renderSystem = Class.forName(
+                        "com.mojang.blaze3d.systems.RenderSystem",
+                        false,
+                        findMinecraftLoader()
+                );
+                MethodHandles.Lookup lookup = MethodHandles.lookup();
+                MethodHandle getStart = lookup.unreflect(renderSystem.getMethod("getShaderFogStart"))
+                        .asType(MethodType.methodType(float.class));
+                MethodHandle getEnd = lookup.unreflect(renderSystem.getMethod("getShaderFogEnd"))
+                        .asType(MethodType.methodType(float.class));
+                MethodHandle getColor = lookup.unreflect(renderSystem.getMethod("getShaderFogColor"))
+                        .asType(MethodType.methodType(float[].class));
+                resolved = new FogGetters(getStart, getEnd, getColor);
+                fogGetters = resolved;
+                return resolved;
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+                lookupFailed = true;
+                return null;
+            }
+        }
+    }
+
+    private record FogGetters(MethodHandle getStart, MethodHandle getEnd, MethodHandle getColor) {
     }
 
     private static ClassLoader findMinecraftLoader() {

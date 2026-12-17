@@ -206,14 +206,35 @@ public final class RoxyVertigoCompat {
         synchronized (RoxyVertigoCompat.class) {
             cached = handles;
             if (cached != null || vertigoAbsent || initFailed) return cached;
-            ClassLoader loader = chooseLoader(hintLoader);
-            Class<?> vertigoApi = tryLoadClass(VERTIGO_API_CLASS, loader);
+            ClassLoader[] candidates = {
+                    hintLoader,
+                    Thread.currentThread().getContextClassLoader(),
+                    RoxyVertigoCompat.class.getClassLoader()
+            };
+            Class<?> vertigoApi = null;
+            ClassLoader resolvedLoader = null;
+            boolean sawGameLoader = false;
+            for (ClassLoader candidate : candidates) {
+                if (candidate == null) continue;
+                Class<?> found = tryLoadClass(VERTIGO_API_CLASS, candidate);
+                if (found != null) {
+                    vertigoApi = found;
+                    resolvedLoader = candidate;
+                    break;
+                }
+                if (!sawGameLoader && (tryLoadClass("net.minecraft.client.Minecraft", candidate) != null
+                        || tryLoadClass("net.minecraft.class_310", candidate) != null)) {
+                    sawGameLoader = true;
+                }
+            }
             if (vertigoApi == null) {
-                vertigoAbsent = true;
+                if (sawGameLoader) {
+                    vertigoAbsent = true;
+                }
                 return null;
             }
             try {
-                ClassLoader gameLoader = vertigoApi.getClassLoader() != null ? vertigoApi.getClassLoader() : loader;
+                ClassLoader gameLoader = vertigoApi.getClassLoader() != null ? vertigoApi.getClassLoader() : resolvedLoader;
                 cached = Handles.resolve(vertigoApi, gameLoader);
                 handles = cached;
                 LOGGER.info("Enabled Roxy Vertigo section ingestion compatibility");
@@ -306,13 +327,6 @@ public final class RoxyVertigoCompat {
             case "equals" -> args != null && args.length == 1 && proxy == args[0];
             default -> null;
         };
-    }
-
-    private static ClassLoader chooseLoader(ClassLoader hintLoader) {
-        if (hintLoader != null) return hintLoader;
-        ClassLoader context = Thread.currentThread().getContextClassLoader();
-        if (context != null) return context;
-        return RoxyVertigoCompat.class.getClassLoader();
     }
 
     private static Class<?> tryLoadClass(String name, ClassLoader loader) {

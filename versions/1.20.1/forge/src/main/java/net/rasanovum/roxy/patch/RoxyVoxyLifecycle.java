@@ -40,6 +40,7 @@ public final class RoxyVoxyLifecycle {
                     engine = currentEngine;
                     renderer = null;
                     rendererReady = false;
+                    RoxyVertigoCompat.reset();
                 }
                 return;
             }
@@ -53,7 +54,10 @@ public final class RoxyVoxyLifecycle {
                 engine = currentEngine;
                 renderer = currentRenderer;
                 rendererReady = false;
-                if (worldChanged) RoxyVoxyRenderPatch.observeWorld(level, currentEngine);
+                if (worldChanged) {
+                    RoxyVertigoCompat.reset();
+                    RoxyVoxyRenderPatch.observeWorld(level, currentEngine);
+                }
                 if (currentRenderer != null) {
                     RoxyVoxyRenderPatch.registerRenderer(currentRenderer);
                     LOGGER.info("Registered Voxy render task tracking for a world or renderer change");

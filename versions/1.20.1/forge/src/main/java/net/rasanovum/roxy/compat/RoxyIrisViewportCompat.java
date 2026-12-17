@@ -2,6 +2,7 @@ package net.rasanovum.roxy.compat;
 
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Camera;
+import net.minecraft.world.phys.Vec3;
 import net.rasanovum.roxy.fog.RoxyFogParameters;
 import org.joml.Matrix4f;
 import org.lwjgl.opengl.GL11;
@@ -19,8 +20,11 @@ public final class RoxyIrisViewportCompat {
     private static final String CHUNK_RENDER_MATRICES =
             "me.jellysquid.mods.sodium.client.render.chunk.ChunkRenderMatrices";
     private static final String VOXY_RENDER_SYSTEM = "me.cortex.voxy.client.core.VoxyRenderSystem";
+    private static final String VOXY_RENDER_BRIDGE = "me.cortex.voxy.client.core.IGetVoxyRenderSystem";
+    private static final int[] SAVED_VIEWPORT = new int[4];
 
     private static volatile Accessors accessors;
+    private static volatile boolean lookupAttempted;
     private static volatile boolean capturedViewportReady;
     private static volatile boolean captureSuccessLogged;
     private static volatile boolean accessorsFailureLogged;
@@ -36,6 +40,7 @@ public final class RoxyIrisViewportCompat {
             Matrix4f projectionMatrix
     ) {
         capturedViewportReady = false;
+        if (levelRenderer == null || camera == null) return;
         Accessors current = getAccessors();
         if (current == null) {
             logAccessorsFailure();
@@ -43,35 +48,39 @@ public final class RoxyIrisViewportCompat {
         }
 
         Object captured = null;
-        int[] savedViewport = null;
+        boolean viewportOverridden = false;
         try {
             if (!Boolean.TRUE.equals(current.shaderPackEnabled.invoke(null))) return;
             if (current.shadowActive != null && Boolean.TRUE.equals(current.shadowActive.invoke(null))) return;
 
             Object matrices = current.matricesConstructor.newInstance(projectionMatrix, positionMatrix);
-            Object position = camera.getClass().getMethod("getPosition").invoke(camera);
+            Vec3 position = camera.getPosition();
             captured = current.capturedConstructor.newInstance(
                     matrices,
                     RoxyFogParameters.current(),
-                    coordinate(position, "x"),
-                    coordinate(position, "y"),
-                    coordinate(position, "z")
+                    position.x,
+                    position.y,
+                    position.z
             );
             current.capturedViewport.set(null, captured);
 
-            Method getRenderSystem = levelRenderer.getClass().getMethod("voxy$getRenderSystem");
-            Object renderer = getRenderSystem.invoke(levelRenderer);
+            Object renderer = current.getRenderSystem.invoke(levelRenderer);
             if (renderer != null) {
-                int[] dimensions = getMainTargetDimensions(levelRenderer.getClass().getClassLoader());
-                if (dimensions[0] <= 0 || dimensions[1] <= 0) return;
-                savedViewport = new int[4];
-                GL11.glGetIntegerv(GL11.GL_VIEWPORT, savedViewport);
-                GL11.glViewport(0, 0, dimensions[0], dimensions[1]);
-                Object viewport = current.apply.invoke(captured, renderer);
-                if (viewport != null) capturedViewportReady = true;
-                if (!captureSuccessLogged) {
-                    captureSuccessLogged = true;
-                    LOGGER.info("Roxy Iris viewport bridge active at {}x{}", dimensions[0], dimensions[1]);
+                Object minecraft = current.minecraftInstance.invoke(null);
+                Object target = minecraft == null ? null : current.getMainRenderTarget.invoke(minecraft);
+                if (target != null) {
+                    int width = current.targetWidth.getInt(target);
+                    int height = current.targetHeight.getInt(target);
+                    if (width <= 0 || height <= 0) return;
+                    GL11.glGetIntegerv(GL11.GL_VIEWPORT, SAVED_VIEWPORT);
+                    viewportOverridden = true;
+                    GL11.glViewport(0, 0, width, height);
+                    Object viewport = current.apply.invoke(captured, renderer);
+                    if (viewport != null) capturedViewportReady = true;
+                    if (!captureSuccessLogged) {
+                        captureSuccessLogged = true;
+                        LOGGER.info("Roxy Iris viewport bridge active at {}x{}", width, height);
+                    }
                 }
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
@@ -80,8 +89,8 @@ public final class RoxyIrisViewportCompat {
                 LOGGER.warn("Roxy could not apply Voxy's Iris viewport bridge", exception);
             }
         } finally {
-            if (savedViewport != null) {
-                GL11.glViewport(savedViewport[0], savedViewport[1], savedViewport[2], savedViewport[3]);
+            if (viewportOverridden) {
+                GL11.glViewport(SAVED_VIEWPORT[0], SAVED_VIEWPORT[1], SAVED_VIEWPORT[2], SAVED_VIEWPORT[3]);
             }
             if (captured != null) {
                 try {
@@ -96,13 +105,6 @@ public final class RoxyIrisViewportCompat {
         }
     }
 
-    private static int[] getMainTargetDimensions(ClassLoader loader) throws ReflectiveOperationException {
-        Class<?> minecraftClass = Class.forName("net.minecraft.client.Minecraft", false, loader);
-        Object minecraft = minecraftClass.getMethod("getInstance").invoke(null);
-        Object target = minecraftClass.getMethod("getMainRenderTarget").invoke(minecraft);
-        return new int[]{target.getClass().getField("width").getInt(target), target.getClass().getField("height").getInt(target)};
-    }
-
     public static boolean consumeCapturedViewport() {
         if (!capturedViewportReady) return false;
         capturedViewportReady = false;
@@ -111,43 +113,53 @@ public final class RoxyIrisViewportCompat {
 
     private static Accessors getAccessors() {
         Accessors current = accessors;
-        if (current != null) return current;
+        if (current != null || lookupAttempted) return current;
 
-        try {
-            ClassLoader loader = findMinecraftLoader();
-            Class<?> irisUtil = Class.forName(IRIS_UTIL, false, loader);
-            Class<?> matrices = Class.forName(CHUNK_RENDER_MATRICES, false, loader);
-            Class<?> captured = Class.forName(CAPTURED_VIEWPORT, false, loader);
-            Class<?> renderSystem = Class.forName(VOXY_RENDER_SYSTEM, false, loader);
-
-            Constructor<?> matricesConstructor = findMatricesConstructor(matrices);
-            Constructor<?> capturedConstructor = findCapturedConstructor(captured, matrices);
-            Method shadowActive = null;
+        synchronized (RoxyIrisViewportCompat.class) {
+            current = accessors;
+            if (current != null || lookupAttempted) return current;
+            lookupAttempted = true;
             try {
-                shadowActive = irisUtil.getMethod("irisShadowActive");
-            } catch (NoSuchMethodException ignored) {
-            }
-            current = new Accessors(
-                    irisUtil.getMethod("irisShaderPackEnabled"),
-                    shadowActive,
-                    irisUtil.getField("CAPTURED_VIEWPORT_PARAMETERS"),
-                    matricesConstructor,
-                    capturedConstructor,
-                    captured.getMethod("apply", renderSystem)
-            );
-            accessors = current;
-            return current;
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
-            if (!accessorsFailureLogged) {
-                accessorsFailureLogged = true;
-                LOGGER.warn("Roxy could not resolve Voxy's Iris viewport bridge", exception);
-            }
-            return null;
-        }
-    }
+                ClassLoader loader = findMinecraftLoader();
+                Class<?> irisUtil = Class.forName(IRIS_UTIL, false, loader);
+                Class<?> matrices = Class.forName(CHUNK_RENDER_MATRICES, false, loader);
+                Class<?> captured = Class.forName(CAPTURED_VIEWPORT, false, loader);
+                Class<?> renderSystem = Class.forName(VOXY_RENDER_SYSTEM, false, loader);
+                Class<?> renderBridge = Class.forName(VOXY_RENDER_BRIDGE, false, loader);
+                Class<?> minecraftClass = Class.forName("net.minecraft.client.Minecraft", false, loader);
+                Method getMainRenderTarget = minecraftClass.getMethod("getMainRenderTarget");
+                Class<?> renderTargetClass = getMainRenderTarget.getReturnType();
 
-    private static double coordinate(Object position, String name) throws ReflectiveOperationException {
-        return ((Number) position.getClass().getField(name).get(position)).doubleValue();
+                Constructor<?> matricesConstructor = findMatricesConstructor(matrices);
+                Constructor<?> capturedConstructor = findCapturedConstructor(captured, matrices);
+                Method shadowActive = null;
+                try {
+                    shadowActive = irisUtil.getMethod("irisShadowActive");
+                } catch (NoSuchMethodException ignored) {
+                }
+                current = new Accessors(
+                        irisUtil.getMethod("irisShaderPackEnabled"),
+                        shadowActive,
+                        irisUtil.getField("CAPTURED_VIEWPORT_PARAMETERS"),
+                        matricesConstructor,
+                        capturedConstructor,
+                        captured.getMethod("apply", renderSystem),
+                        renderBridge.getMethod("voxy$getRenderSystem"),
+                        minecraftClass.getMethod("getInstance"),
+                        getMainRenderTarget,
+                        renderTargetClass.getField("width"),
+                        renderTargetClass.getField("height")
+                );
+                accessors = current;
+                return current;
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
+                if (!accessorsFailureLogged) {
+                    accessorsFailureLogged = true;
+                    LOGGER.warn("Roxy could not resolve Voxy's Iris viewport bridge", exception);
+                }
+                return null;
+            }
+        }
     }
 
     private static void logAccessorsFailure() {
@@ -207,7 +219,12 @@ public final class RoxyIrisViewportCompat {
             Field capturedViewport,
             Constructor<?> matricesConstructor,
             Constructor<?> capturedConstructor,
-            Method apply
+            Method apply,
+            Method getRenderSystem,
+            Method minecraftInstance,
+            Method getMainRenderTarget,
+            Field targetWidth,
+            Field targetHeight
     ) {
     }
 }
