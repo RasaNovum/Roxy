@@ -82,6 +82,8 @@ public final class RoxyVoxyFogPatch {
         Accessors current = getAccessors();
         if (current == null) return;
 
+        boolean nativeFogAllowed = !RoxyFogModCompat.supportedModPresent();
+        boolean modTightened = isModTightenedFog(nativeFogAllowed, originalStart, originalEnd, start, end, viewDistance);
         try {
             Object renderer = current.getNullable.invoke(null);
             if (renderer == null) return;
@@ -99,8 +101,7 @@ public final class RoxyVoxyFogPatch {
             Object pipeline = current.pipeline.get(renderer);
             if (pipeline != null && pipeline.getClass().getName().equals("me.cortex.voxy.client.core.NormalRenderPipeline")) {
                 float lodDistance = current.renderDistance.getFloat(config) * 512.0F;
-                if (!RoxyFogModCompat.supportedModPresent()
-                        && isModTightenedFog(fogMod, thickDimensionFog, originalStart, originalEnd, start, end, viewDistance)) {
+                if (modTightened) {
                     if (builtinTerrainFogAllowed()) {
                         RoxyFogParameters nativeFog = RoxyFogParameters.current();
                         nativeTerrainFogColour[0] = nativeFog.red();
@@ -111,6 +112,8 @@ public final class RoxyVoxyFogPatch {
                         nativeTerrainFogEnd = end;
                         nativeTerrainFogShape = shape;
                         terrainFogRequested = true;
+                        extendedFogMode = shape == 1 ? 2 : 1;
+                    } else if (end - start > 1.0F) {
                         extendedFogMode = shape == 1 ? 2 : 1;
                     }
                     trace("preserved mod fog", originalStart, originalEnd, start, end, start, end, lodDistance);
@@ -173,6 +176,9 @@ public final class RoxyVoxyFogPatch {
                     return;
                 }
                 trace("no qualifying event change", originalStart, originalEnd, start, end, NO_FOG, NO_FOG, lodDistance);
+            } else if (modTightened) {
+                trace("preserved mod fog", originalStart, originalEnd, start, end, start, end, 0.0F);
+                return;
             }
             setNoFog();
         } catch (ReflectiveOperationException | RuntimeException exception) {
@@ -191,7 +197,15 @@ public final class RoxyVoxyFogPatch {
             float start,
             float end
     ) {
-        if (fogModActive) return false;
+        if (fogModActive) {
+            if (!Float.isFinite(originalEnd) || !Float.isFinite(end) || !(end < originalEnd - 0.5F)) {
+                return false;
+            }
+            if (thickDimensionFog) {
+                return end < 10.0F || (Float.isFinite(start) && start < 0.0F && end <= 24.0F);
+            }
+            return end <= 24.0F || (Float.isFinite(start) && start < 0.0F && end <= 32.0F);
+        }
         float effectiveStart = Float.isFinite(originalStart) && Float.isFinite(start)
                 ? Math.min(originalStart, start)
                 : (Float.isFinite(start) ? start : originalStart);
@@ -206,21 +220,22 @@ public final class RoxyVoxyFogPatch {
     }
 
     private static boolean isModTightenedFog(
-            boolean fogModActive,
-            boolean thickDimensionFog,
+            boolean nativeFogAllowed,
             float originalStart,
             float originalEnd,
             float start,
             float end,
             float viewDistance
     ) {
-        if (fogModActive || thickDimensionFog) return false;
         if (!Float.isFinite(originalStart) || !Float.isFinite(originalEnd)
                 || !Float.isFinite(start) || !Float.isFinite(end)
                 || end <= start) {
             return false;
         }
         boolean endTightened = end < originalEnd - 0.5F;
+        if (!nativeFogAllowed) {
+            return endTightened;
+        }
         boolean startTightened = start < originalStart - 0.5F
                 && (!Float.isFinite(viewDistance) || viewDistance <= 0.0F || end <= viewDistance + 0.5F);
         return endTightened || startTightened;

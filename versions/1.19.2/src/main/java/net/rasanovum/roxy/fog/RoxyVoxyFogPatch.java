@@ -79,6 +79,7 @@ public final class RoxyVoxyFogPatch {
         Accessors current = getAccessors();
         if (current == null) return;
 
+        boolean modTightened = isModTightenedFog(originalStart, originalEnd, start, end, viewDistance);
         try {
             Object renderer = current.getNullable.invoke(null);
             if (renderer == null) return;
@@ -96,7 +97,7 @@ public final class RoxyVoxyFogPatch {
             Object pipeline = current.pipeline.get(renderer);
             if (pipeline != null && pipeline.getClass().getName().equals("me.cortex.voxy.client.core.NormalRenderPipeline")) {
                 float lodDistance = current.renderDistance.getFloat(config) * 512.0F;
-                if (isModTightenedFog(thickDimensionFog, originalStart, originalEnd, start, end, viewDistance)) {
+                if (modTightened) {
                     RoxyFogConfig.Settings terrainFog = RoxyFogConfig.get();
                     if (terrainFog.enabled && !shaderPackEnabled()) {
                         RoxyFogParameters nativeFog = RoxyFogParameters.current();
@@ -108,6 +109,8 @@ public final class RoxyVoxyFogPatch {
                         nativeTerrainFogEnd = end;
                         nativeTerrainFogShape = shape;
                         terrainFogRequested = true;
+                        extendedFogMode = shape == 1 ? 2 : 1;
+                    } else if (end - start > 1.0F) {
                         extendedFogMode = shape == 1 ? 2 : 1;
                     }
                     trace("preserved mod fog", originalStart, originalEnd, start, end, start, end, lodDistance);
@@ -151,6 +154,9 @@ public final class RoxyVoxyFogPatch {
                     return;
                 }
                 trace("no qualifying event change", originalStart, originalEnd, start, end, NO_FOG, NO_FOG, lodDistance);
+            } else if (modTightened) {
+                trace("preserved mod fog", originalStart, originalEnd, start, end, start, end, 0.0F);
+                return;
             }
             setNoFog();
         } catch (ReflectiveOperationException | RuntimeException exception) {
@@ -182,14 +188,12 @@ public final class RoxyVoxyFogPatch {
     }
 
     private static boolean isModTightenedFog(
-            boolean thickDimensionFog,
             float originalStart,
             float originalEnd,
             float start,
             float end,
             float viewDistance
     ) {
-        if (thickDimensionFog) return false;
         if (!Float.isFinite(originalStart) || !Float.isFinite(originalEnd)
                 || !Float.isFinite(start) || !Float.isFinite(end)
                 || end <= start) {
