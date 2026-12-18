@@ -7,9 +7,9 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.RegisterClientCommandsEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
+import net.rasanovum.rosetta.event.ClientHooks;
 import net.rasanovum.roxy.RoxyNeoForgePlatform;
 import net.rasanovum.roxy.compat.RoxyCompatConfig;
 import net.rasanovum.roxy.compat.RoxyPowerGridCompat;
@@ -32,9 +32,21 @@ public final class RoxyVoxyNeoForge {
         modBus.addListener(this::onClientSetup);
         NeoForge.EVENT_BUS.addListener(this::onRegisterClientCommands);
         NeoForge.EVENT_BUS.addListener(this::onRenderLevelStage);
-        NeoForge.EVENT_BUS.addListener(this::onClientTick);
         NeoForge.EVENT_BUS.addListener(this::onEntityLeaveLevel);
         NeoForge.EVENT_BUS.addListener(RoxyClientWarnings::onScreenOpening);
+        ClientHooks.register(new ClientHooks.Callbacks() {
+            @Override
+            public void onEndClientTick() {
+                net.rasanovum.roxy.compat.RoxyCopycatsCompat.tick();
+                RoxyVoxyLifecycle.tick();
+                boolean tfcActive = RoxyCompatConfig.tfcEnabled() && TfcCompatConfig.installed();
+                if (tfcActive && net.minecraft.client.Minecraft.getInstance().level == null) {
+                    net.rasanovum.roxyhost.tfc.RoxyTfcTerrainRefresh.reset();
+                }
+                RoxyPowerGridCompat.tick();
+                if (tfcActive) net.rasanovum.roxyhost.tfc.RoxyTfcProgress.tick();
+            }
+        });
     }
 
     private void onClientSetup(FMLClientSetupEvent event) {
@@ -76,17 +88,6 @@ public final class RoxyVoxyNeoForge {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_ENTITIES) {
             RoxyPowerGridCompat.render(event);
         }
-    }
-
-    private void onClientTick(ClientTickEvent.Post event) {
-        net.rasanovum.roxy.compat.RoxyCopycatsCompat.tick();
-        RoxyVoxyLifecycle.tick();
-        boolean tfcActive = RoxyCompatConfig.tfcEnabled() && TfcCompatConfig.installed();
-        if (tfcActive && net.minecraft.client.Minecraft.getInstance().level == null) {
-            net.rasanovum.roxyhost.tfc.RoxyTfcTerrainRefresh.reset();
-        }
-        RoxyPowerGridCompat.tick();
-        if (tfcActive) net.rasanovum.roxyhost.tfc.RoxyTfcProgress.tick();
     }
 
     private void onEntityLeaveLevel(EntityLeaveLevelEvent event) {

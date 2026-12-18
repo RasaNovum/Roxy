@@ -84,11 +84,9 @@ sourceSets.named("main") {
         "net/rasanovum/roxy/RoxyNeoForgePlatform.java",
         "net/rasanovum/roxy/loader/RoxyCrashReportHeader.java",
         "net/rasanovum/roxy/loader/RoxyDependencyLocator.java",
-        "net/rasanovum/roxy/loader/RoxyFabricLoaderImpl.java",
         "net/rasanovum/roxy/loader/RoxyFabricMetadataCompat.java",
         "net/rasanovum/roxy/loader/RoxyFabricModReader.java",
         "net/rasanovum/roxy/loader/RoxyFabricRuntime.java",
-        "net/rasanovum/roxy/loader/RoxyGpuCompat.java",
         "net/rasanovum/roxy/loader/RoxyJarContents.java",
         "net/rasanovum/roxy/loader/RoxyLocator.java",
         "net/rasanovum/roxy/loader/RoxyMappings.java",
@@ -113,7 +111,6 @@ sourceSets.named("main") {
         "net/rasanovum/roxy/bridge/RoxyOculusBridge.java",
         "net/rasanovum/roxy/bridge/RoxyResourceBridge.java",
         "net/rasanovum/roxy/bridge/RoxySurfaceSamplesBridge.java",
-        "net/rasanovum/roxy/client/RoxyButton.java",
         "net/rasanovum/roxy/client/RoxyConfigScreen.java",
         "net/rasanovum/roxy/client/RoxyEmbeddiumOptions.java",
         "net/rasanovum/roxy/client/RoxyEmbeddiumOptionsScreen.java",
@@ -132,9 +129,7 @@ sourceSets.named("main") {
         "net/rasanovum/roxy/mixin/RoxyEmbeddiumWorkerMixin.java",
         "net/rasanovum/roxy/mixin/RoxyIrisPostprocessSamplersMixin.java",
         "net/rasanovum/roxy/mixin/RoxyIrisSetupSamplersMixin.java",
-        "net/rasanovum/roxy/mixin/RoxyVoxyIngestSnapshotMixin.java",
-        "net/rasanovum/roxy/mixin/SodiumGpuTextureMixin.java",
-        "net/rasanovum/roxy/mixin/SodiumShaderTextureMixin.java"
+        "net/rasanovum/roxy/mixin/RoxyVoxyIngestSnapshotMixin.java"
     )
     if (mcVersion == "1.20.1") {
         java.exclude(

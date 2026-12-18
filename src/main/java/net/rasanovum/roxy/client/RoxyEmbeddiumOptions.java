@@ -24,6 +24,7 @@ import me.jellysquid.mods.sodium.client.gui.options.OptionImpact;
 import me.jellysquid.mods.sodium.client.gui.options.control.Control;
 *///?} else {
 import net.minecraft.resources.ResourceLocation;
+import net.rasanovum.rosetta.util.RegistryCompat;
 import net.rasanovum.roxy.compat.RoxyFogModCompat;
 import net.rasanovum.roxy.fog.RoxyVoxyFogPatch;
 import net.rasanovum.roxy.tfc.TfcCompatConfig;
@@ -33,7 +34,7 @@ import org.embeddedt.embeddium.client.gui.options.OptionIdentifier;
 
 public final class RoxyEmbeddiumOptions {
     //? if >=1.20.1 {
-    private static final ResourceLocation PAGE_ID = new ResourceLocation("roxy", "options");
+    private static final ResourceLocation PAGE_ID = RegistryCompat.getLocation("roxy", "options");
     private static boolean registered;
     //?}
 
@@ -374,7 +375,7 @@ public final class RoxyEmbeddiumOptions {
     }
 
     private static <T> OptionIdentifier<T> id(String path, Class<T> type) {
-        return OptionIdentifier.create(new ResourceLocation("roxy", path), type);
+        return OptionIdentifier.create(RegistryCompat.getLocation("roxy", path), type);
     }
 
     private static boolean fogAvailable(boolean voxyAvailable) {

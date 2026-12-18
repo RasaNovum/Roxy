@@ -118,22 +118,18 @@ public final class RoxyWarningScreen extends Screen {
 *///?} else {
 import net.minecraft.client.Minecraft;
 //? if <=1.19.2 {
-/*import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.PoseStack;
-import net.minecraft.client.gui.GuiComponent;
+/*import com.mojang.blaze3d.vertex.PoseStack;
 *///?} else {
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 //?}
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Checkbox;
-import net.minecraft.client.gui.screens.ConfirmLinkScreen;
 import net.minecraft.client.gui.screens.Screen;
-//? if >=1.21.11 {
-/*import net.minecraft.client.input.KeyEvent;
-*///?}
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
+import net.rasanovum.rosetta.client.gui.GuiCompat;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
@@ -203,7 +199,7 @@ public final class RoxyWarningScreen extends Screen {
 
     private Button makeButton(Component label, Button.OnPress onPress, int x, int y, int width, int height) {
         //? if <=1.19.2 {
-        /*return RoxyButton.builder(label, onPress).bounds(x, y, width, height).build();
+        /*return net.rasanovum.rosetta.client.gui.legacy.Button.builder(label, onPress).bounds(x, y, width, height).build();
         *///?} else {
         return Button.builder(label, onPress).bounds(x, y, width, height).build();
         //?}
@@ -211,55 +207,47 @@ public final class RoxyWarningScreen extends Screen {
 
     private Button makeGlaButton(int x, int y, int width, int height) {
         //? if <=1.19.2 {
-        /*return RoxyButton.builder(Component.literal("Get GLA"),
-                        ignored -> minecraft.setScreen(new ConfirmLinkScreen(accepted -> {
-                            if (accepted) net.minecraft.Util.getPlatform().openUri(RoxyClientWarnings.GLA_URL);
-                            minecraft.setScreen(this);
-                        }, RoxyClientWarnings.GLA_URL, true)))
-                .bounds(x, y, width, height)
-                .build();
+        /*return makeButton(Component.literal("Get GLA"),
+                ignored -> GuiCompat.confirmLink(RoxyClientWarnings.GLA_URL),
+                x, y, width, height);
         *///?} else if <=1.20.1 {
-        /*return Button.builder(Component.literal("Get GLA"),
-                        ConfirmLinkScreen.confirmLink(RoxyClientWarnings.GLA_URL, this, true))
-                .bounds(x, y, width, height)
-                .build();
+        /*return makeButton(Component.literal("Get GLA"),
+                ConfirmLinkScreen.confirmLink(RoxyClientWarnings.GLA_URL, this, true),
+                x, y, width, height);
         *///?} else {
-        return Button.builder(Component.literal("Get GLA"),
-                        ConfirmLinkScreen.confirmLink(this, RoxyClientWarnings.GLA_URL))
-                .bounds(x, y, width, height)
-                .build();
+        return makeButton(Component.literal("Get GLA"),
+                ConfirmLinkScreen.confirmLink(this, RoxyClientWarnings.GLA_URL),
+                x, y, width, height);
         //?}
     }
 
-    //? if >=1.21.11 {
-    /*@Override
-    public void resize(int width, int height) {
-        if (dismiss != null) dismissSelected = dismiss.selected();
-        super.resize(width, height);
-        updateContentLayout();
-    }
-    *///?} else {
     @Override
     public void resize(Minecraft minecraft, int width, int height) {
         if (dismiss != null) dismissSelected = dismiss.selected();
         super.resize(minecraft, width, height);
         updateContentLayout();
     }
+
+    //? if >=1.21.1 {
+    @Override
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        drawChrome(graphics);
+    }
     //?}
 
+    @Override
     //? if <=1.19.2 {
-    /*@Override
-    public void render(PoseStack graphics, int mouseX, int mouseY, float partialTick) {
-        GuiComponent.fill(graphics, 0, 0, this.width, this.height, 0xFF240B0B);
-        GuiComponent.fill(graphics, 0, 0, this.width, 50, 0xFF4A1B1B);
-        GuiComponent.fill(graphics, 0, 49, this.width, 51, 0xFF8C3333);
-        GuiComponent.fill(graphics, 0, this.height - 72, this.width, this.height, 0xFF4A1B1B);
-        GuiComponent.fill(graphics, 0, this.height - 74, this.width, this.height - 72, 0xFF8C3333);
-
+    /*public void render(PoseStack graphics, int mouseX, int mouseY, float partialTick) {
+    *///?} else {
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    //?}
+        //? if <=1.20.1 {
+        /*drawChrome(graphics);
+        *///?}
         super.render(graphics, mouseX, mouseY, partialTick);
 
-        GuiComponent.drawCenteredString(graphics, this.font, this.title, this.width / 2, 15, 0xFFFF5555);
-        GuiComponent.drawCenteredString(
+        GuiCompat.drawCenteredString(graphics, this.font, this.title, this.width / 2, 15, 0xFFFF5555);
+        GuiCompat.drawCenteredString(
                 graphics,
                 this.font,
                 Component.literal(warnings.size() + (warnings.size() == 1 ? " potential issue was detected" : " potential issues were detected")),
@@ -269,7 +257,7 @@ public final class RoxyWarningScreen extends Screen {
         );
 
         scrollOffset = Mth.clamp(scrollOffset, 0.0, (double) maxScroll());
-        GuiComponent.enableScissor(contentX, contentTop, contentX + contentWidth, contentBottom);
+        GuiCompat.enableScissor(graphics, contentX, contentTop, contentX + contentWidth, contentBottom);
         try {
             int y = contentTop - (int) Math.round(scrollOffset);
             for (CachedWarning warning : cachedWarnings) {
@@ -279,84 +267,22 @@ public final class RoxyWarningScreen extends Screen {
                 y += 14;
             }
         } finally {
-            RenderSystem.disableScissor();
+            GuiCompat.disableScissor(graphics);
         }
         renderScrollbar(graphics);
     }
-    *///?} else if <=1.20.1 {
-    /*@Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fill(0, 0, this.width, this.height, 0xFF240B0B);
-        graphics.fill(0, 0, this.width, 50, 0xFF4A1B1B);
-        graphics.fill(0, 49, this.width, 51, 0xFF8C3333);
-        graphics.fill(0, this.height - 72, this.width, this.height, 0xFF4A1B1B);
-        graphics.fill(0, this.height - 74, this.width, this.height - 72, 0xFF8C3333);
 
-        super.render(graphics, mouseX, mouseY, partialTick);
-
-        graphics.drawCenteredString(this.font, this.title, this.width / 2, 15, 0xFFFF5555);
-        graphics.drawCenteredString(
-                this.font,
-                Component.literal(warnings.size() + (warnings.size() == 1 ? " potential issue was detected" : " potential issues were detected")),
-                this.width / 2,
-                30,
-                0xFFFF7777
-        );
-
-        scrollOffset = Mth.clamp(scrollOffset, 0.0, (double) maxScroll());
-        graphics.enableScissor(contentX, contentTop, contentX + contentWidth, contentBottom);
-        try {
-            int y = contentTop - (int) Math.round(scrollOffset);
-            for (CachedWarning warning : cachedWarnings) {
-                y = drawLines(graphics, warning.titleLines(), contentX, y, 0xFFFFFFFF);
-                y += 2;
-                y = drawLines(graphics, warning.tooltipLines(), contentX, y, 0xFFB8B8B8);
-                y += 14;
-            }
-        } finally {
-            graphics.disableScissor();
-        }
-        renderScrollbar(graphics);
-    }
+    //? if <=1.19.2 {
+    /*private void drawChrome(PoseStack graphics) {
     *///?} else {
-    @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        graphics.fill(0, 0, this.width, this.height, 0xFF240B0B);
-        graphics.fill(0, 0, this.width, 50, 0xFF4A1B1B);
-        graphics.fill(0, 49, this.width, 51, 0xFF8C3333);
-        graphics.fill(0, this.height - 72, this.width, this.height, 0xFF4A1B1B);
-        graphics.fill(0, this.height - 74, this.width, this.height - 72, 0xFF8C3333);
-    }
-
-    @Override
-    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        super.render(graphics, mouseX, mouseY, partialTick);
-
-        graphics.drawCenteredString(this.font, this.title, this.width / 2, 15, 0xFFFF5555);
-        graphics.drawCenteredString(
-                this.font,
-                Component.literal(warnings.size() + (warnings.size() == 1 ? " potential issue was detected" : " potential issues were detected")),
-                this.width / 2,
-                30,
-                0xFFFF7777
-        );
-
-        scrollOffset = Mth.clamp(scrollOffset, 0.0, (double) maxScroll());
-        graphics.enableScissor(contentX, contentTop, contentX + contentWidth, contentBottom);
-        try {
-            int y = contentTop - (int) Math.round(scrollOffset);
-            for (CachedWarning warning : cachedWarnings) {
-                y = drawLines(graphics, warning.titleLines(), contentX, y, 0xFFFFFFFF);
-                y += 2;
-                y = drawLines(graphics, warning.tooltipLines(), contentX, y, 0xFFB8B8B8);
-                y += 14;
-            }
-        } finally {
-            graphics.disableScissor();
-        }
-        renderScrollbar(graphics);
-    }
+    private void drawChrome(GuiGraphics graphics) {
     //?}
+        GuiCompat.fill(graphics, 0, 0, this.width, this.height, 0xFF240B0B);
+        GuiCompat.fill(graphics, 0, 0, this.width, 50, 0xFF4A1B1B);
+        GuiCompat.fill(graphics, 0, 49, this.width, 51, 0xFF8C3333);
+        GuiCompat.fill(graphics, 0, this.height - 72, this.width, this.height, 0xFF4A1B1B);
+        GuiCompat.fill(graphics, 0, this.height - 74, this.width, this.height - 72, 0xFF8C3333);
+    }
 
     //? if <=1.20.1 {
     /*@Override
@@ -380,19 +306,11 @@ public final class RoxyWarningScreen extends Screen {
     }
     //?}
 
-    //? if >=1.21.11 {
-    /*@Override
-    public boolean keyPressed(KeyEvent event) {
-        if (handleScrollKey(event.key())) return true;
-        return super.keyPressed(event);
-    }
-    *///?} else {
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
         if (handleScrollKey(keyCode)) return true;
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
-    //?}
 
     private boolean handleScrollKey(int keyCode) {
         if (maxScroll() <= 0) return false;
@@ -437,31 +355,9 @@ public final class RoxyWarningScreen extends Screen {
 
     //? if <=1.19.2 {
     /*private void renderScrollbar(PoseStack graphics) {
-        int maximumScroll = maxScroll();
-        if (maximumScroll <= 0 || contentBottom <= contentTop + 2) return;
-
-        int trackX = Math.min(this.width - 3, contentX + contentWidth + 4);
-        int trackTop = contentTop + 1;
-        int trackBottom = contentBottom - 1;
-        int trackHeight = trackBottom - trackTop;
-        if (trackHeight <= 0) return;
-        int thumbHeight = Math.min(trackHeight, Math.max(8, trackHeight * (contentBottom - contentTop) / contentHeight));
-        int thumbTravel = trackHeight - thumbHeight;
-        int thumbY = trackTop + (int) Math.round(thumbTravel * scrollOffset / maximumScroll);
-        GuiComponent.fill(graphics, trackX, trackTop, trackX + 2, trackBottom, 0x664A1B1B);
-        GuiComponent.fill(graphics, trackX, thumbY, trackX + 2, thumbY + thumbHeight, 0xFFB8B8B8);
-    }
-
-    private int drawLines(PoseStack graphics, List<FormattedCharSequence> lines, int x, int y, int color) {
-        int lineStep = this.font.lineHeight + 1;
-        for (FormattedCharSequence line : lines) {
-            GuiComponent.drawString(graphics, this.font, line, x, y, color);
-            y += lineStep;
-        }
-        return y;
-    }
     *///?} else {
     private void renderScrollbar(GuiGraphics graphics) {
+    //?}
         int maximumScroll = maxScroll();
         if (maximumScroll <= 0 || contentBottom <= contentTop + 2) return;
 
@@ -473,19 +369,22 @@ public final class RoxyWarningScreen extends Screen {
         int thumbHeight = Math.min(trackHeight, Math.max(8, trackHeight * (contentBottom - contentTop) / contentHeight));
         int thumbTravel = trackHeight - thumbHeight;
         int thumbY = trackTop + (int) Math.round(thumbTravel * scrollOffset / maximumScroll);
-        graphics.fill(trackX, trackTop, trackX + 2, trackBottom, 0x664A1B1B);
-        graphics.fill(trackX, thumbY, trackX + 2, thumbY + thumbHeight, 0xFFB8B8B8);
+        GuiCompat.fill(graphics, trackX, trackTop, trackX + 2, trackBottom, 0x664A1B1B);
+        GuiCompat.fill(graphics, trackX, thumbY, trackX + 2, thumbY + thumbHeight, 0xFFB8B8B8);
     }
 
+    //? if <=1.19.2 {
+    /*private int drawLines(PoseStack graphics, List<FormattedCharSequence> lines, int x, int y, int color) {
+    *///?} else {
     private int drawLines(GuiGraphics graphics, List<FormattedCharSequence> lines, int x, int y, int color) {
+    //?}
         int lineStep = this.font.lineHeight + 1;
         for (FormattedCharSequence line : lines) {
-            graphics.drawString(this.font, line, x, y, color);
+            GuiCompat.drawString(graphics, this.font, line, x, y, color, true);
             y += lineStep;
         }
         return y;
     }
-    //?}
 
     private int maxScroll() {
         return Math.max(0, contentHeight - (contentBottom - contentTop));

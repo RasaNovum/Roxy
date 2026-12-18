@@ -51,11 +51,9 @@ public final class RoxyMappings {
     /*static final String MINECRAFT_VERSION = "1.19.2";
     *///?} else if <=1.20.1 {
     /*static final String MINECRAFT_VERSION = "1.20.1";
-    *///?} else if <=1.21.1 {
+    *///?} else {
     static final String MINECRAFT_VERSION = "1.21.1";
-    //?} else {
-    /*static final String MINECRAFT_VERSION = "1.21.11";
-    *///?}
+    //?}
 
     //? if forge {
     /*    private static final String INTERMEDIARY_RESOURCE = "roxy/mappings/intermediary-" + MINECRAFT_VERSION + ".tiny";

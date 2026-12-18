@@ -36,6 +36,7 @@ repositories {
     maven("https://maven.fabricmc.net/")
     maven("https://maven.su5ed.dev/releases")
     maven("https://repo.spongepowered.org/repository/maven-public/")
+    maven("https://raw.githubusercontent.com/Rasa-Novum/Rosetta_Library/maven/")
     mavenCentral()
 }
 
@@ -70,9 +71,7 @@ sourceSets.named("main") {
         "net/rasanovum/roxy/fabric/**",
         "net/rasanovum/roxy/RoxyNeoForge.java",
         "net/rasanovum/roxy/RoxyNeoForgePlatform.java",
-        "net/rasanovum/roxy/loader/RoxyFabricLoaderImpl.java",
         "net/rasanovum/roxy/loader/RoxyFabricMetadataCompat.java",
-        "net/rasanovum/roxy/loader/RoxyGpuCompat.java",
         "net/rasanovum/roxy/loader/RoxyJarContents.java",
         "net/rasanovum/roxy/loader/SeedGenVoxyJarPatch.java",
         "net/rasanovum/roxyhost/RoxyVoxyNeoForge.java",
@@ -96,9 +95,7 @@ sourceSets.named("main") {
         "net/rasanovum/roxy/mixin/RoxyReesesSodiumOptionsMixin.java",
         "net/rasanovum/roxy/mixin/RoxySodiumOptionsGuiMixin.java",
         "net/rasanovum/roxy/mixin/RoxySystemReportMixin.java",
-        "net/rasanovum/roxy/mixin/RoxyVoxyWorldgenSectionMixin.java",
-        "net/rasanovum/roxy/mixin/SodiumGpuTextureMixin.java",
-        "net/rasanovum/roxy/mixin/SodiumShaderTextureMixin.java"
+        "net/rasanovum/roxy/mixin/RoxyVoxyWorldgenSectionMixin.java"
     )
     if (mcVersion == "1.19.2") {
         java.exclude(
@@ -132,7 +129,6 @@ sourceSets.named("main") {
             "net/rasanovum/roxy/bridge/RoxyEmbeddiumBridge.java",
             "net/rasanovum/roxy/bridge/RoxyMatrixBridge.java",
             "net/rasanovum/roxy/bridge/RoxyOculusBridge.java",
-            "net/rasanovum/roxy/client/RoxyButton.java",
             "net/rasanovum/roxy/client/RoxyEmbeddiumOptionsScreen.java",
             "net/rasanovum/roxy/mixin/RoxyEmbeddiumOptionsMixin.java",
             "net/rasanovum/roxy/mixin/RoxyEmbeddiumSectionMixin.java",
@@ -151,6 +147,8 @@ val roxyJoml by configurations.creating
 
 dependencies {
     modImplementation("maven.modrinth:embeddium:${property("deps.embeddium")}")
+    modImplementation("net.rasanovum.rosetta:rosetta-$mcVersion-forge:${property("deps.rosetta")}")
+    jarJar("net.rasanovum.rosetta:rosetta-$mcVersion-forge:${property("deps.rosetta")}")
     modRuntimeOnly("maven.modrinth:oculus:${property("deps.oculus")}")
     compileOnly("io.github.llamalad7:mixinextras-common:0.5.4")
     annotationProcessor("io.github.llamalad7:mixinextras-common:0.5.4")

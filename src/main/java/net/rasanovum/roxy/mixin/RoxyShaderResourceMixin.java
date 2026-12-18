@@ -4,10 +4,9 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
-//? if fabric {
-/*import net.rasanovum.rosetta.util.RegistryCompat;
+import net.rasanovum.rosetta.util.RegistryCompat;
 import net.rasanovum.rosetta.util.ResourceCompat;
-*///?} else if forge && >=1.20.1 {
+//? if forge && >=1.20.1 {
 /*import net.rasanovum.roxy.compat.RoxyFogModCompat;
 *///?} else if neoforge {
 import net.neoforged.fml.loading.LoadingModList;
@@ -158,25 +157,11 @@ public final class RoxyShaderResourceMixin {
         try {
             Minecraft minecraft = Minecraft.getInstance();
             if (minecraft == null || minecraft.getResourceManager() == null) return null;
-            //? if fabric {
-            /*ResourceLocation id = RegistryCompat.getLocation(
+            ResourceLocation id = RegistryCompat.getLocation(
                     resourcePath.substring(0, separator),
                     resourcePath.substring(separator + 1)
             );
             return ResourceCompat.open(minecraft.getResourceManager(), id);
-            *///?} else if <=1.20.1 {
-            /*ResourceLocation id = new ResourceLocation(
-                    resourcePath.substring(0, separator),
-                    resourcePath.substring(separator + 1)
-            );
-            return minecraft.getResourceManager().open(id);
-            *///?} else {
-            ResourceLocation id = ResourceLocation.fromNamespaceAndPath(
-                    resourcePath.substring(0, separator),
-                    resourcePath.substring(separator + 1)
-            );
-            return minecraft.getResourceManager().open(id);
-            //?}
         } catch (IOException | RuntimeException ignored) {
             return null;
         }

@@ -1,20 +1,19 @@
 package net.rasanovum.roxyhost;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 //? if >=1.20.1 {
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 //?}
 import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.event.TickEvent;
 //? if >=1.20.1 {
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 //?}
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
-import net.minecraftforge.fml.loading.FMLEnvironment;
+import net.rasanovum.rosetta.event.ClientHooks;
+import net.rasanovum.rosetta.loaders.Platform;
 import net.rasanovum.roxy.client.RoxyClientWarnings;
 //? if >=1.20.1 {
 import net.rasanovum.roxy.compat.RoxyPowerGridCompat;
@@ -33,8 +32,8 @@ public final class RoxyVoxyForge {
         //? if >=1.20.1 {
         MinecraftForge.EVENT_BUS.addListener(this::onEntityLeaveLevel);
         //?}
-        if (FMLEnvironment.dist == Dist.CLIENT) {
-            ClientHooks.register();
+        if (Platform.INSTANCE.isClientSide()) {
+            ForgeClientBridge.register();
         }
     }
 
@@ -44,7 +43,7 @@ public final class RoxyVoxyForge {
     }
     //?}
 
-    private static final class ClientHooks {
+    private static final class ForgeClientBridge {
         private static void register() {
             IEventBus modBus = net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext.get().getModEventBus();
             net.minecraftforge.fml.ModLoadingContext.get().registerExtensionPoint(
@@ -55,12 +54,23 @@ public final class RoxyVoxyForge {
                     container.registerExtensionPoint(net.minecraftforge.client.ConfigScreenHandler.ConfigScreenFactory.class,
                             () -> new net.minecraftforge.client.ConfigScreenHandler.ConfigScreenFactory(
                                     (minecraft, parent) -> net.rasanovum.roxy.client.RoxyEmbeddiumOptions.createScreen(parent))));
-            modBus.addListener(ClientHooks::onClientSetup);
-            MinecraftForge.EVENT_BUS.addListener(ClientHooks::onRegisterClientCommands);
+            modBus.addListener(ForgeClientBridge::onClientSetup);
+            MinecraftForge.EVENT_BUS.addListener(ForgeClientBridge::onRegisterClientCommands);
             //? if >=1.20.1 {
-            MinecraftForge.EVENT_BUS.addListener(ClientHooks::onRenderLevelStage);
+            MinecraftForge.EVENT_BUS.addListener(ForgeClientBridge::onRenderLevelStage);
             //?}
-            MinecraftForge.EVENT_BUS.addListener(ClientHooks::onClientTick);
+            ClientHooks.register(new ClientHooks.Callbacks() {
+                @Override
+                public void onEndClientTick() {
+                    RoxyVoxyLifecycle.tick();
+                    //? if >=1.20.1 {
+                    if (net.minecraft.client.Minecraft.getInstance().level == null)
+                        net.rasanovum.roxyhost.tfc.RoxyTfcTerrainRefresh.reset();
+                    RoxyPowerGridCompat.tick();
+                    net.rasanovum.roxyhost.tfc.RoxyTfcProgress.tick();
+                    //?}
+                }
+            });
             MinecraftForge.EVENT_BUS.addListener(RoxyClientWarnings::onScreenOpening);
         }
 
@@ -108,16 +118,5 @@ public final class RoxyVoxyForge {
             RoxyPowerGridCompat.render(event);
         }
         //?}
-
-        private static void onClientTick(TickEvent.ClientTickEvent event) {
-            if (event.phase != TickEvent.Phase.END) return;
-            RoxyVoxyLifecycle.tick();
-            //? if >=1.20.1 {
-            if (net.minecraft.client.Minecraft.getInstance().level == null)
-                net.rasanovum.roxyhost.tfc.RoxyTfcTerrainRefresh.reset();
-            RoxyPowerGridCompat.tick();
-            net.rasanovum.roxyhost.tfc.RoxyTfcProgress.tick();
-            //?}
-        }
     }
 }

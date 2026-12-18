@@ -10,6 +10,7 @@ import net.caffeinemc.mods.sodium.api.config.structure.ConfigBuilder;
 import net.caffeinemc.mods.sodium.api.config.structure.OptionPageBuilder;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.rasanovum.rosetta.util.RegistryCompat;
 import net.rasanovum.roxy.compat.RoxyBetterFogCompat;
 //? if neoforge {
 import net.rasanovum.roxy.compat.RoxyCompatConfig;
@@ -28,13 +29,13 @@ import java.util.function.Supplier;
 //?}
 
 public final class RoxySodiumOptions {
-    private static final ResourceLocation VOXY_ENABLED = ResourceLocation.fromNamespaceAndPath("voxy", "enabled");
-    private static final ResourceLocation VOXY_RENDERING = ResourceLocation.fromNamespaceAndPath("voxy", "rendering");
+    private static final ResourceLocation VOXY_ENABLED = RegistryCompat.getLocation("voxy", "enabled");
+    private static final ResourceLocation VOXY_RENDERING = RegistryCompat.getLocation("voxy", "rendering");
     private static final ResourceLocation VOXY_ENVIRONMENTAL_FOG =
-            ResourceLocation.fromNamespaceAndPath("voxy", "eviromental_fog");
+            RegistryCompat.getLocation("voxy", "eviromental_fog");
     //? if neoforge {
     private static final ResourceLocation TFC_DAY_CYCLE =
-            ResourceLocation.fromNamespaceAndPath("roxy", "tfc_day_cycle_lod_updates");
+            RegistryCompat.getLocation("roxy", "tfc_day_cycle_lod_updates");
     //?}
     private static volatile IrisAccess irisAccess;
     private static volatile boolean irisChecked;
@@ -48,7 +49,7 @@ public final class RoxySodiumOptions {
         //?}
         ConfigBuilder builder = (ConfigBuilder) value;
         var modOptions = builder.registerModOptions("roxy")
-                .setNonTintedIcon(ResourceLocation.fromNamespaceAndPath("roxy", "icon.png"));
+                .setNonTintedIcon(RegistryCompat.getLocation("roxy", "icon.png"));
         modOptions.addPage(createFogPage(builder));
         //? if neoforge {
         modOptions.addPage(createCompatibilityPage(builder));
@@ -61,7 +62,7 @@ public final class RoxySodiumOptions {
         StorageEventHandler storage = RoxyFogConfig::save;
         int maxChunks = 512;
         var page = builder.createOptionPage().setName(text("page"));
-        ResourceLocation automaticId = ResourceLocation.fromNamespaceAndPath("roxy", "fog_automatic");
+        ResourceLocation automaticId = RegistryCompat.getLocation("roxy", "fog_automatic");
         boolean voxyOptionsAvailable = voxyOptionsAvailable();
         ResourceLocation[] enabledDependencies = voxyOptionsAvailable
                 ? new ResourceLocation[]{VOXY_ENABLED, VOXY_RENDERING, VOXY_ENVIRONMENTAL_FOG,
@@ -70,7 +71,7 @@ public final class RoxySodiumOptions {
         ResourceLocation[] rollInDependencies = new ResourceLocation[enabledDependencies.length + 1];
         rollInDependencies[0] = automaticId;
         System.arraycopy(enabledDependencies, 0, rollInDependencies, 1, enabledDependencies.length);
-        ResourceLocation terrainEnabledId = ResourceLocation.fromNamespaceAndPath("roxy", "terrain_fog_enabled");
+        ResourceLocation terrainEnabledId = RegistryCompat.getLocation("roxy", "terrain_fog_enabled");
         ResourceLocation[] sharedStartDependencies = new ResourceLocation[enabledDependencies.length + 1];
         sharedStartDependencies[0] = terrainEnabledId;
         System.arraycopy(enabledDependencies, 0, sharedStartDependencies, 1, enabledDependencies.length);
@@ -88,7 +89,7 @@ public final class RoxySodiumOptions {
                 .setBinding(v -> settings.terrainEnabled = v, () -> settings.terrainEnabled)
                 .setControlHiddenWhenDisabled(false)
                 .setEnabledProvider(state -> terrainFogEnabled(state, voxyOptionsAvailable), enabledDependencies);
-        var start = builder.createIntegerOption(ResourceLocation.fromNamespaceAndPath("roxy", "fog_start"))
+        var start = builder.createIntegerOption(RegistryCompat.getLocation("roxy", "fog_start"))
                 .setName(text("start"))
                 .setTooltip(startTooltip())
                 .setDefaultValue(RoxyFogConfig.Settings.DEFAULT_START_CHUNKS).setRange(0, maxChunks - 1, 1)
@@ -102,7 +103,7 @@ public final class RoxySodiumOptions {
                 .setEnabledProvider(state -> enabled(state, voxyOptionsAvailable)
                         || (terrainFogEnabled(state, voxyOptionsAvailable)
                         && state.readBooleanOption(terrainEnabledId)), sharedStartDependencies);
-        var rollIn = builder.createIntegerOption(ResourceLocation.fromNamespaceAndPath("roxy", "weather_fog_roll_in"))
+        var rollIn = builder.createIntegerOption(RegistryCompat.getLocation("roxy", "weather_fog_roll_in"))
                 .setName(text("weather_roll_in"))
                 .setTooltip(tooltip("weather_roll_in.tooltip"))
                 .setDefaultValue(RoxyFogConfig.Settings.DEFAULT_WEATHER_ROLL_IN).setRange(0, 100, 1)
@@ -111,7 +112,7 @@ public final class RoxySodiumOptions {
                 .setControlHiddenWhenDisabled(false)
                 .setEnabledProvider(state -> enabled(state, voxyOptionsAvailable) && state.readBooleanOption(automaticId),
                         rollInDependencies);
-        var dimensionDenseFog = builder.createBooleanOption(ResourceLocation.fromNamespaceAndPath("roxy", "dimension_dense_fog"))
+        var dimensionDenseFog = builder.createBooleanOption(RegistryCompat.getLocation("roxy", "dimension_dense_fog"))
                 .setName(text("dimension_dense_fog"))
                 .setTooltip(dimensionDenseFogTooltip())
                 .setDefaultValue(true).setStorageHandler(storage)
@@ -150,7 +151,7 @@ public final class RoxySodiumOptions {
                 .setEnabledProvider(state -> TfcCompatConfig.installed() && RoxyCompatConfig.tfcEnabled(),
                         ConfigState.UPDATE_ON_APPLY, ConfigState.UPDATE_ON_REBUILD);
         var showProgress = builder.createBooleanOption(
-                        ResourceLocation.fromNamespaceAndPath("roxy", "tfc_show_progress"))
+                        RegistryCompat.getLocation("roxy", "tfc_show_progress"))
                 .setName(tfcText("show_progress"))
                 .setTooltip(tfcText("show_progress.tooltip"))
                 .setDefaultValue(true).setStorageHandler(TfcCompatConfig::save)
@@ -165,7 +166,7 @@ public final class RoxySodiumOptions {
 
     private static BooleanOptionBuilder compatOption(ConfigBuilder builder, String key,
                                                      Consumer<Boolean> setter, Supplier<Boolean> getter) {
-        return builder.createBooleanOption(ResourceLocation.fromNamespaceAndPath("roxy", "compat_" + key))
+        return builder.createBooleanOption(RegistryCompat.getLocation("roxy", "compat_" + key))
                 .setName(compatText(key))
                 .setTooltip(compatText(key + ".tooltip").copy().append("\n\n").append(compatText("restart")))
                 .setDefaultValue(true)

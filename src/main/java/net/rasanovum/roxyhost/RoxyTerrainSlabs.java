@@ -1,7 +1,6 @@
 package net.rasanovum.roxyhost;
 
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.level.block.Block;
@@ -10,6 +9,7 @@ import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.SlabType;
 import net.neoforged.fml.loading.LoadingModList;
+import net.rasanovum.rosetta.util.RegistryCompat;
 import net.rasanovum.roxy.compat.RoxyTerrainSlabsCompat;
 
 import java.lang.ref.WeakReference;
@@ -21,7 +21,7 @@ public final class RoxyTerrainSlabs {
     private static final boolean LOADED = isLoaded();
     private static final ThreadLocal<RoxyTerrainSlabs> LOCAL = ThreadLocal.withInitial(RoxyTerrainSlabs::new);
     private static final TagKey<Block> ON_TOP = TagKey.create(Registries.BLOCK,
-            ResourceLocation.fromNamespaceAndPath(MOD_ID, "on_top_blocks"));
+            RegistryCompat.getLocation(MOD_ID, "on_top_blocks"));
 
     private WeakReference<Object> mapper = new WeakReference<>(null);
     private BlockState[] states = new BlockState[256];

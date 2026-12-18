@@ -30,6 +30,12 @@ versionRange = "[0.3.18.1,)"
 ordering = "NONE"
 side = "CLIENT"
 
+[[dependencies.${mod_id}]]
+modId = "rosetta_library"
+mandatory = true
+versionRange = "[0.2.0,)"
+ordering = "NONE"
+side = "BOTH"
 
 [[dependencies.${mod_id}]]
 modId = "oculus"

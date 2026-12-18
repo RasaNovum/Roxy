@@ -15,8 +15,6 @@ stonecutter {
         val loader = node.metadata.project.substringAfterLast('-')
         constants.match(loader, "fabric", "forge", "neoforge")
         constants["forgelike"] = loader != "fabric"
-        constants["backport"] = eval(node.metadata.version, "<1.21.11")
-        constants["native_voxy"] = eval(node.metadata.version, ">=1.21.11")
     }
 }
 
@@ -47,7 +45,6 @@ RoxyBuildSupport.registerMacOsArm64NativesTask(project, macOsArm64Natives)
 tasks.register("chiseledBuild") {
     group = "build"
     dependsOn(
-        ":1.21.11-neoforge:build",
         ":1.21.1-neoforge:build",
         ":1.21.1-fabric:build",
         ":1.20.1-fabric:build",
@@ -59,7 +56,6 @@ tasks.register("chiseledBuild") {
 tasks.register("assemble") {
     group = "build"
     dependsOn(
-        ":1.21.11-neoforge:jar",
         ":1.21.1-neoforge:jar",
         ":1.21.1-fabric:remapJar",
         ":1.20.1-fabric:remapJar",
@@ -71,7 +67,6 @@ tasks.register("assemble") {
 tasks.register("check") {
     group = "verification"
     dependsOn(
-        ":1.21.11-neoforge:check",
         ":1.21.1-neoforge:check",
         ":1.21.1-fabric:check",
         ":1.20.1-fabric:check",

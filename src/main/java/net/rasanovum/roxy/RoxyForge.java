@@ -1,15 +1,14 @@
 package net.rasanovum.roxy;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
-import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
-import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.fml.loading.FMLPaths;
 import net.minecraftforge.fml.loading.LoadingModList;
+import net.rasanovum.rosetta.loaders.Platform;
 import net.rasanovum.roxy.core.RoxyPlatform;
 import net.rasanovum.roxy.loader.RoxyCrashReportHeader;
 import net.rasanovum.roxy.loader.RoxyFabricRuntime;
@@ -27,7 +26,7 @@ public final class RoxyForge {
                 false
         );
         RoxyCrashReportHeader.register();
-        if (FMLEnvironment.dist == Dist.CLIENT) {
+        if (Platform.INSTANCE.isClientSide()) {
             ClientHooks.register();
         }
     }

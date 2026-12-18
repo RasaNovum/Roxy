@@ -17,9 +17,6 @@ import java.util.Optional;
 
 public interface FabricLoader {
     static FabricLoader getInstance() {
-        //? if >=1.21.11 {
-        /*return net.rasanovum.roxy.loader.RoxyFabricLoaderImpl.INSTANCE;
-        *///?} else {
         try {
             Class<?> bridge = Class.forName(
                     "net.fabricmc.loader.api.RoxyFabricLoaderBridge",
@@ -32,7 +29,6 @@ public interface FabricLoader {
         } catch (ReflectiveOperationException | LinkageError exception) {
             throw new IllegalStateException("Roxy: unable to initialize the fallback Fabric bridge", exception);
         }
-        //?}
     }
 
     boolean isModLoaded(String modId);
@@ -54,10 +50,6 @@ public interface FabricLoader {
     }
 
     default boolean isDevelopmentEnvironment() {
-        //? if >=1.21.11 {
-        /*return !FMLEnvironment.isProduction();
-        *///?} else {
         return !FMLEnvironment.production;
-        //?}
     }
 }

@@ -14,12 +14,12 @@ import java.util.List;
 
 public final class RoxyMacOSWarningScreen extends Screen {
     private final Screen parent;
-    private final RoxyClientWarnings.MacWarning warning;
+    private final RoxyClientWarnings.Warning warning;
     private final String version;
     private boolean dismissSelected;
     private Button dismissButton;
 
-    public RoxyMacOSWarningScreen(Screen parent, RoxyClientWarnings.MacWarning warning, String version) {
+    public RoxyMacOSWarningScreen(Screen parent, RoxyClientWarnings.Warning warning, String version) {
         super(Component.literal("Potential Roxy Issues Detected"));
         this.parent = parent;
         this.warning = warning;
@@ -114,7 +114,7 @@ public final class RoxyMacOSWarningScreen extends Screen {
 
     private void saveDismissal() {
         if (dismissSelected) {
-            RoxyClientWarnings.dismissMacWarning(version, warning.id());
+            RoxyClientWarnings.dismiss(version, List.of(warning));
         }
     }
 }
