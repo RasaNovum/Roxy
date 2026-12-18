@@ -76,22 +76,35 @@ public final class RoxyFogRendererMixin {
         FogShape currentShapeObj = RenderSystem.getShaderFogShape();
         int currentShape = currentShapeObj == null ? FogShape.CYLINDER.ordinal() : currentShapeObj.ordinal();
 
-        //? if fabric {
-        /*float originalStart = roxy$hasBaseline ? roxy$baselineStart : Math.max(0.0F, viewDistance - 10.0F);
-        float originalEnd = roxy$hasBaseline ? roxy$baselineEnd : viewDistance;
-        int originalShape = roxy$hasBaseline ? roxy$baselineShape : FogShape.CYLINDER.ordinal();
-        *///?} else {
-        float originalStart = roxy$hasBaseline ? roxy$baselineStart : currentStart;
-        float originalEnd = roxy$hasBaseline ? roxy$baselineEnd : currentEnd;
-        int originalShape = roxy$hasBaseline ? roxy$baselineShape : currentShape;
-        //?}
-
         boolean statusFog = camera.getEntity() instanceof LivingEntity entity
                 && (entity.hasEffect(MobEffects.BLINDNESS) || entity.hasEffect(MobEffects.DARKNESS));
         Minecraft minecraft = Minecraft.getInstance();
         var level = minecraft.level;
         boolean bossFog = minecraft.gui != null && minecraft.gui.getBossOverlay().shouldCreateWorldFog();
         boolean thickDimensionFog = thickFog && !bossFog;
+
+        //? if fabric {
+        /*float vanillaStart;
+        float vanillaEnd;
+        int vanillaShape;
+        if (thickDimensionFog) {
+            vanillaStart = viewDistance * 0.05F;
+            vanillaEnd = Math.min(viewDistance, 192.0F) * 0.5F;
+            vanillaShape = FogShape.SPHERE.ordinal();
+        } else {
+            float vanillaFade = Math.max(4.0F, Math.min(64.0F, viewDistance / 10.0F));
+            vanillaStart = Math.max(0.0F, viewDistance - vanillaFade);
+            vanillaEnd = viewDistance;
+            vanillaShape = FogShape.CYLINDER.ordinal();
+        }
+        float originalStart = roxy$hasBaseline ? roxy$baselineStart : vanillaStart;
+        float originalEnd = roxy$hasBaseline ? roxy$baselineEnd : vanillaEnd;
+        int originalShape = roxy$hasBaseline ? roxy$baselineShape : vanillaShape;
+        *///?} else {
+        float originalStart = roxy$hasBaseline ? roxy$baselineStart : currentStart;
+        float originalEnd = roxy$hasBaseline ? roxy$baselineEnd : currentEnd;
+        int originalShape = roxy$hasBaseline ? roxy$baselineShape : currentShape;
+        //?}
         RoxyVoxyFogPatch.apply(
                 fogMode,
                 camera.getFluidInCamera() == FogType.NONE && !bossFog && !statusFog,

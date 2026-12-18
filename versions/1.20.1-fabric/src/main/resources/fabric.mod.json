@@ -25,7 +25,12 @@
     ]
   },
   "mixins": [
-    "roxy.mixins.json"
+    "roxy.mixins.json",
+    "roxy-voxy-common.mixins.json",
+    {
+      "config": "roxy-voxy-client.mixins.json",
+      "environment": "client"
+    }
   ],
   "accessWidener": "roxy.accesswidener",
   "depends": {

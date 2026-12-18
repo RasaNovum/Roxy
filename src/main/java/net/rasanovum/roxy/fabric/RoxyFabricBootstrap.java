@@ -1,5 +1,8 @@
 package net.rasanovum.roxy.fabric;
 
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.impl.launch.FabricLauncherBase;
 import net.rasanovum.rosetta.loaders.Platform;
@@ -12,16 +15,23 @@ import net.rasanovum.roxy.core.RoxyVoxyLocator;
 import net.rasanovum.roxy.core.RoxyVoxyPatcher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.spongepowered.asm.mixin.Mixins;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 
 public final class RoxyFabricBootstrap {
     private static final Logger LOGGER = LoggerFactory.getLogger("Roxy");
     private static final String SODIUM_FOG_STORAGE = "net/caffeinemc/mods/sodium/client/util/FogStorage.class";
     private static final String C2ME_OPENCL_MARKER = "com/ishland/c2me/opts/accel/opencl/";
     private static volatile boolean prepared;
-    private static volatile boolean mixinsRegistered;
 
     private RoxyFabricBootstrap() {
     }
@@ -108,20 +118,70 @@ public final class RoxyFabricBootstrap {
         }
     }
 
-    public static synchronized void registerMixins() {
+    public static List<String> voxyMixins(String mixinPackage) {
         prepare();
-        if (mixinsRegistered) return;
-        mixinsRegistered = true;
-
         RoxyVoxyPatcher.PatchedVoxyBundle bundle = RoxyBootstrapState.bundle();
-        if (bundle == null) return;
-
-        for (String config : bundle.commonMixinConfigs()) {
-            Mixins.addConfiguration(config);
+        if (bundle == null || mixinPackage == null || mixinPackage.isEmpty()) {
+            return List.of();
         }
-        if (Platform.INSTANCE.isClientSide()) {
-            for (String config : bundle.clientMixinConfigs()) {
-                Mixins.addConfiguration(config);
+        String normalizedPackage = normalizePackage(mixinPackage);
+        boolean clientSide = Platform.INSTANCE.isClientSide();
+        List<String> configNames = new ArrayList<>(bundle.commonMixinConfigs());
+        if (clientSide) {
+            configNames.addAll(bundle.clientMixinConfigs());
+        }
+        Set<String> mixins = new LinkedHashSet<>();
+        try (ZipFile zip = new ZipFile(bundle.patchedJar().toFile())) {
+            for (String configName : configNames) {
+                ZipEntry entry = zip.getEntry(configName);
+                if (entry == null) {
+                    continue;
+                }
+                try (InputStream input = zip.getInputStream(entry)) {
+                    String content = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+                    JsonObject json = JsonParser.parseString(content).getAsJsonObject();
+                    JsonElement pkgElement = json.get("package");
+                    if (pkgElement == null || !pkgElement.isJsonPrimitive()) {
+                        continue;
+                    }
+                    if (!normalizedPackage.equals(normalizePackage(pkgElement.getAsString()))) {
+                        continue;
+                    }
+                    collectMixinArray(json.get("mixins"), mixins);
+                    if (clientSide) {
+                        collectMixinArray(json.get("client"), mixins);
+                    } else {
+                        collectMixinArray(json.get("server"), mixins);
+                    }
+                }
+            }
+        } catch (IOException exception) {
+            throw new IllegalStateException("Failed to read Voxy mixin configuration for " + normalizedPackage, exception);
+        }
+        if (!mixins.isEmpty()) {
+            LOGGER.info("Roxy registered {} Voxy mixins for {}", mixins.size(), normalizedPackage);
+        }
+        return List.copyOf(mixins);
+    }
+
+    private static String normalizePackage(String mixinPackage) {
+        String trimmed = mixinPackage.trim();
+        while (trimmed.endsWith(".")) {
+            trimmed = trimmed.substring(0, trimmed.length() - 1);
+        }
+        return trimmed;
+    }
+
+    private static void collectMixinArray(JsonElement element, Set<String> out) {
+        if (element == null || !element.isJsonArray()) {
+            return;
+        }
+        for (JsonElement item : element.getAsJsonArray()) {
+            if (item != null && item.isJsonPrimitive()) {
+                String mixin = item.getAsString();
+                if (!mixin.isEmpty()) {
+                    out.add(mixin);
+                }
             }
         }
     }

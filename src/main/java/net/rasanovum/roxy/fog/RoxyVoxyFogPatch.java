@@ -91,8 +91,6 @@ public final class RoxyVoxyFogPatch {
         Accessors current = getAccessors();
         if (current == null) return;
 
-        boolean nativeFogAllowed = RoxyFogModCompat.nativeTerrainFogAllowed();
-        boolean modTightened = isModTightenedFog(nativeFogAllowed, originalStart, originalEnd, start, end, viewDistance);
         try {
             Object renderer = current.getNullable.invoke(null);
             if (renderer == null) return;
@@ -110,7 +108,8 @@ public final class RoxyVoxyFogPatch {
             Object pipeline = current.pipeline.get(renderer);
             if (pipeline != null && pipeline.getClass().getName().equals("me.cortex.voxy.client.core.NormalRenderPipeline")) {
                 float lodDistance = current.renderDistance.getFloat(config) * 512.0F;
-                if (modTightened) {
+                if (RoxyFogModCompat.nativeTerrainFogAllowed()
+                        && isModTightenedFog(fogMod, thickDimensionFog, originalStart, originalEnd, start, end, viewDistance)) {
                     if (builtinTerrainFogAllowed()) {
                         RoxyFogParameters nativeFog = RoxyFogParameters.current();
                         nativeTerrainFogColour[0] = nativeFog.red();
@@ -193,9 +192,6 @@ public final class RoxyVoxyFogPatch {
                     return;
                 }
                 trace("no qualifying event change", originalStart, originalEnd, start, end, NO_FOG, NO_FOG, lodDistance);
-            } else if (modTightened) {
-                trace("preserved mod fog", originalStart, originalEnd, start, end, start, end, 0.0F);
-                return;
             }
             setNoFog();
         } catch (ReflectiveOperationException | LinkageError | RuntimeException exception) {
@@ -238,22 +234,21 @@ public final class RoxyVoxyFogPatch {
     }
 
     private static boolean isModTightenedFog(
-            boolean nativeFogAllowed,
+            boolean fogModActive,
+            boolean thickDimensionFog,
             float originalStart,
             float originalEnd,
             float start,
             float end,
             float viewDistance
     ) {
+        if (fogModActive || thickDimensionFog) return false;
         if (!Float.isFinite(originalStart) || !Float.isFinite(originalEnd)
                 || !Float.isFinite(start) || !Float.isFinite(end)
                 || end <= start) {
             return false;
         }
         boolean endTightened = end < originalEnd - 0.5F;
-        if (!nativeFogAllowed) {
-            return endTightened;
-        }
         boolean startTightened = start < originalStart - 0.5F
                 && (!Float.isFinite(viewDistance) || viewDistance <= 0.0F || end <= viewDistance + 0.5F);
         return endTightened || startTightened;
