@@ -1,37 +1,31 @@
 pluginManagement {
     repositories {
-        maven { url = uri("https://maven.leclowndu93150.dev/releases") }
+        maven("https://maven.kikugie.dev/releases")
         gradlePluginPortal()
         mavenCentral()
-        maven { url = uri("https://maven.fabricmc.net/") }
-        maven { url = uri("https://maven.minecraftforge.net/") }
-        maven { url = uri("https://maven.neoforged.net/releases") }
-        maven { url = uri("https://repo.spongepowered.org/repository/maven-public/") }
+        maven("https://maven.fabricmc.net/")
+        maven("https://maven.minecraftforge.net/")
+        maven("https://maven.neoforged.net/releases")
+        maven("https://repo.spongepowered.org/repository/maven-public/")
     }
 }
 
 plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "0.9.0"
-    id("dev.prism.settings") version "0.5.17"
+    id("dev.kikugie.stonecutter") version "0.9.8"
 }
 
 rootProject.name = "Roxy"
 
-include(":core")
+stonecutter {
+    create(rootProject) {
+        fun match(version: String, vararg loaders: String) = loaders
+            .forEach { loader -> version("$version-$loader", version).buildscript = "build.$loader.gradle.kts" }
 
-prism {
-    version("1.21.11") {
-        neoforge()
-    }
-    version("1.21.1") {
-        neoforge()
-        fabric()
-    }
-    version("1.20.1") {
-        fabric()
-        forge()
-    }
-    version("1.19.2") {
-        forge()
+        match("1.21.1", "neoforge", "fabric")
+        match("1.20.1", "fabric", "forge")
+        match("1.19.2", "forge")
+
+        vcsVersion = "1.21.1-neoforge"
     }
 }
