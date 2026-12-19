@@ -9,20 +9,26 @@ import net.minecraftforge.fml.loading.FMLPaths;
 import net.minecraftforge.forgespi.language.IModInfo;
 
 import java.io.IOException;
+import java.nio.file.FileSystem;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.net.URISyntaxException;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 final class RoxyFabricLoaderBridge implements FabricLoader {
     static final RoxyFabricLoaderBridge INSTANCE = new RoxyFabricLoaderBridge();
+    private static final Map<Path, Path> JAR_ROOT_CACHE = new ConcurrentHashMap<>();
 
     private RoxyFabricLoaderBridge() {
     }
 
     @Override
     public boolean isModLoaded(String modId) {
+        if (modId == null) return false;
         modId = RoxyFabricLoaderImpl.forgeId(modId);
         ModList modList = ModList.get();
         return (modList != null && modList.isLoaded(modId))
@@ -36,6 +42,7 @@ final class RoxyFabricLoaderBridge implements FabricLoader {
 
     @Override
     public Optional<ModContainer> getModContainer(String modId) {
+        if (modId == null) return Optional.empty();
         modId = RoxyFabricLoaderImpl.forgeId(modId);
         ModList modList = ModList.get();
         if (modList != null) {
@@ -58,6 +65,18 @@ final class RoxyFabricLoaderBridge implements FabricLoader {
         return FMLPaths.CONFIGDIR.get();
     }
 
+    private static Path resolveJarRoot(Path file) {
+        if (file == null || !Files.isRegularFile(file)) return file;
+        return JAR_ROOT_CACHE.computeIfAbsent(file, path -> {
+            try {
+                FileSystem fileSystem = FileSystems.newFileSystem(path, Map.of());
+                return fileSystem.getRootDirectories().iterator().next();
+            } catch (IOException ignored) {
+                return path;
+            }
+        });
+    }
+
     private record RoxyModContainer(net.minecraftforge.fml.ModContainer delegate) implements ModContainer {
         @Override
         public ModMetadata getMetadata() {
@@ -67,7 +86,7 @@ final class RoxyFabricLoaderBridge implements FabricLoader {
         @Override
         public List<Path> getRootPaths() {
             Path file = delegate.getModInfo().getOwningFile().getFile().getFilePath();
-            return List.of(file);
+            return List.of(resolveJarRoot(file));
         }
     }
 
@@ -103,7 +122,7 @@ final class RoxyFabricLoaderBridge implements FabricLoader {
 
         @Override
         public List<Path> getRootPaths() {
-            return List.of(file);
+            return List.of(resolveJarRoot(file));
         }
     }
 
@@ -124,6 +143,7 @@ final class RoxyFabricLoaderBridge implements FabricLoader {
     private static Optional<Path> findVoxyFile() {
         try {
             ClassLoader loader = Thread.currentThread().getContextClassLoader();
+            if (loader == null) loader = RoxyFabricLoaderBridge.class.getClassLoader();
             Class<?> voxy = Class.forName("me.cortex.voxy.commonImpl.VoxyCommon", false, loader);
             if (voxy.getProtectionDomain().getCodeSource() != null) {
                 Path codeSource = Path.of(voxy.getProtectionDomain().getCodeSource().getLocation().toURI());

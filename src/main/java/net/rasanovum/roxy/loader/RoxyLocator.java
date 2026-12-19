@@ -67,18 +67,21 @@ public final class RoxyLocator extends net.minecraftforge.fml.loading.moddiscove
             zip.putNextEntry(new ZipEntry("pack.mcmeta"));
             zip.write(packMetadata);
             zip.closeEntry();
-            copyAssets(ownPaths, zip);
+            copyDirectory(ownPaths, "assets/", zip);
+            copyDirectory(ownPaths, "META-INF/jarjar/", zip);
         }
         return output;
     }
 
-    private static void copyAssets(List<Path> roots, ZipOutputStream output) throws IOException {
+    private static void copyDirectory(List<Path> roots, String prefix, ZipOutputStream output) throws IOException {
+        String normalizedPrefix = prefix.endsWith("/") ? prefix : prefix + "/";
+        String dirPath = normalizedPrefix.substring(0, normalizedPrefix.length() - 1);
         var copied = new java.util.HashSet<String>();
         for (Path root : roots) {
             if (Files.isDirectory(root)) {
-                Path assets = root.resolve("assets");
-                if (!Files.isDirectory(assets)) continue;
-                try (var files = Files.walk(assets)) {
+                Path directory = root.resolve(dirPath);
+                if (!Files.isDirectory(directory)) continue;
+                try (var files = Files.walk(directory)) {
                     for (Path file : files.filter(Files::isRegularFile).toList()) {
                         String name = root.relativize(file).toString().replace('\\', '/');
                         if (!copied.add(name)) continue;
@@ -92,7 +95,7 @@ public final class RoxyLocator extends net.minecraftforge.fml.loading.moddiscove
                     var entries = source.entries();
                     while (entries.hasMoreElements()) {
                         ZipEntry entry = entries.nextElement();
-                        if (entry.isDirectory() || !entry.getName().startsWith("assets/")
+                        if (entry.isDirectory() || !entry.getName().startsWith(normalizedPrefix)
                                 || !copied.add(entry.getName())) continue;
                         output.putNextEntry(new ZipEntry(entry.getName()));
                         try (InputStream input = source.getInputStream(entry)) {
@@ -314,18 +317,21 @@ public final class RoxyLocator implements IModFileCandidateLocator {
             zip.putNextEntry(new ZipEntry("META-INF/neoforge.mods.toml"));
             zip.write(toml.getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
-            copyAssets(ownPaths, zip);
+            copyDirectory(ownPaths, "assets/", zip);
+            copyDirectory(ownPaths, "META-INF/jarjar/", zip);
         }
         return output;
     }
 
-    private static void copyAssets(List<Path> roots, ZipOutputStream output) throws IOException {
+    private static void copyDirectory(List<Path> roots, String prefix, ZipOutputStream output) throws IOException {
+        String normalizedPrefix = prefix.endsWith("/") ? prefix : prefix + "/";
+        String dirPath = normalizedPrefix.substring(0, normalizedPrefix.length() - 1);
         var copied = new java.util.HashSet<String>();
         for (Path root : roots) {
             if (Files.isDirectory(root)) {
-                Path assets = root.resolve("assets");
-                if (!Files.isDirectory(assets)) continue;
-                try (var files = Files.walk(assets)) {
+                Path directory = root.resolve(dirPath);
+                if (!Files.isDirectory(directory)) continue;
+                try (var files = Files.walk(directory)) {
                     for (Path file : files.filter(Files::isRegularFile).toList()) {
                         String name = root.relativize(file).toString().replace('\\', '/');
                         if (!copied.add(name)) continue;
@@ -339,7 +345,7 @@ public final class RoxyLocator implements IModFileCandidateLocator {
                     var entries = source.entries();
                     while (entries.hasMoreElements()) {
                         ZipEntry entry = entries.nextElement();
-                        if (entry.isDirectory() || !entry.getName().startsWith("assets/")
+                        if (entry.isDirectory() || !entry.getName().startsWith(normalizedPrefix)
                                 || !copied.add(entry.getName())) continue;
                         output.putNextEntry(new ZipEntry(entry.getName()));
                         try (InputStream input = source.getInputStream(entry)) {

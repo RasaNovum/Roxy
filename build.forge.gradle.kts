@@ -243,12 +243,12 @@ tasks.named<ProcessResources>("processResources") {
         rename { "client-$mcVersion.txt" }
     }
     from(mainOutput.classesDirs) {
-        include("net/rasanovum/roxyhost/**", "net/rasanovum/roxy/client/**")
+        include("net/rasanovum/roxyhost/**", "net/rasanovum/roxy/client/**", "net/rasanovum/roxyfabric/**")
         eachFile { path = "roxy/embedded/" + path.removeSuffix(".class") + ".bin" }
     }
     doLast {
         val classes = mainOutput.classesDirs.asFileTree.matching {
-            include("net/rasanovum/roxyhost/**/*.class", "net/rasanovum/roxy/client/**/*.class")
+            include("net/rasanovum/roxyhost/**/*.class", "net/rasanovum/roxy/client/**/*.class", "net/rasanovum/roxyfabric/**/*.class")
         }
         val names = classes.files.map { file ->
             mainOutput.classesDirs.files.first { file.toPath().startsWith(it.toPath()) }
@@ -268,7 +268,7 @@ tasks.named<Jar>("jar") {
         dependsOn(shadeJoml)
         from({ zipTree(shadedJoml.get().asFile) })
     }
-    exclude("net/fabricmc/**", "net/rasanovum/roxyhost/**", "net/rasanovum/roxy/client/**")
+    exclude("net/fabricmc/**", "net/rasanovum/roxyhost/**", "net/rasanovum/roxy/client/**", "net/rasanovum/roxyfabric/**")
     from(fabricStubsJar.flatMap { it.archiveFile }) { into("META-INF/jars") }
     manifest.attributes("MixinConfigs" to "roxy.mixins.json", "FMLModType" to "MOD")
 }
