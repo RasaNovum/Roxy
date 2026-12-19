@@ -147,6 +147,7 @@ public final class RoxyVoxyNodePatches {
         builder.addClassPatch(RoxyIrisSamplerPatch.PIPELINE_DATA, RoxyIrisSamplerPatch::patch);
         builder.addClassPatch(RoxyIrisSamplerPatch.IRIS_UTIL, RoxyIrisSamplerPatch::patch);
         builder.addClassPatch(RoxyIrisSamplerPatch.VOXY_RENDER_SYSTEM, RoxyIrisSamplerPatch::patch);
+        builder.addClassPatch(RoxyPaletteCompatPatch.WORLD_CONVERSION_FACTORY, RoxyPaletteCompatPatch::patch);
     }
 
     private static byte[] patchVoxyRenderSystemShutdown(byte[] input) {

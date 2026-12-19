@@ -3,6 +3,7 @@ package net.rasanovum.roxy.loader;
 import net.rasanovum.roxy.compat.RoxyCompatConfig;
 import net.rasanovum.roxy.core.RoxyInstanceLockPatch;
 import net.rasanovum.roxy.core.RoxyIrisSamplerPatch;
+import net.rasanovum.roxy.core.RoxyPaletteCompatPatch;
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -341,6 +342,7 @@ public final class RoxyBytecodeRemapper {
         registerPatch(map, RoxyIrisSamplerPatch.PIPELINE_DATA, RoxyIrisSamplerPatch::patch);
         registerPatch(map, RoxyIrisSamplerPatch.IRIS_UTIL, RoxyIrisSamplerPatch::patch);
         registerPatch(map, RoxyIrisSamplerPatch.VOXY_RENDER_SYSTEM, RoxyIrisSamplerPatch::patch);
+        registerPatch(map, RoxyPaletteCompatPatch.WORLD_CONVERSION_FACTORY, RoxyPaletteCompatPatch::patch);
         registerPatch(map, VOXY_IRIS_SHADER_PATCH, RoxyBytecodeRemapper::patchVoxyGsonCompatibility);
         registerPatch(map, VOXY_CLIENT_INSTANCE, RoxyBytecodeRemapper::patchVoxyIntegratedServerWorldPath);
         registerPatch(map, VOXY_COMMANDS, RoxyBytecodeRemapper::patchVoxyIntegratedServerWorldPath);

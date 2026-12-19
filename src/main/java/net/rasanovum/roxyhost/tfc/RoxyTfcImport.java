@@ -49,12 +49,21 @@ public final class RoxyTfcImport {
                     } catch (NoSuchFieldException ignoredField) {
                     }
                 }
+                //? if forge {
+                /*String[] names = {"rainfallLayer", "temperatureLayer"};
+                Field[] fields = new Field[2];
+                for (int i = 0; i < fields.length; i++) {
+                    fields[i] = data.getDeclaredField(names[i]);
+                    fields[i].setAccessible(true);
+                }
+                *///?} else {
                 String[] names = {"rainfallLayer", "rainVarianceLayer", "baseGroundwaterLayer", "temperatureLayer"};
                 Field[] fields = new Field[4];
                 for (int i = 0; i < 4; i++) {
                     fields[i] = data.getDeclaredField(names[i]);
                     fields[i].setAccessible(true);
                 }
+                //?}
                 Class<?> identifier = Class.forName("me.cortex.voxy.commonImpl.WorldIdentifier", false, loader);
                 Method getChunkData;
                 try {
@@ -82,6 +91,17 @@ public final class RoxyTfcImport {
             Object data = access.get.invoke(null, chunk);
             if (data == null || data == access.empty || !isReadyChunkData(access, data)) return;
             float[] snapshot = new float[16];
+            //? if forge {
+            /*for (int i = 0; i < access.layers.length; i++) {
+                Object layer = access.layers[i].get(data);
+                if (layer == null) return;
+                for (int j = 0; j < 4; j++) {
+                    float value = ((Number) access.corners[j].invoke(layer)).floatValue();
+                    if (!Float.isFinite(value)) return;
+                    snapshot[(i == 0 ? 0 : 12) + j] = value;
+                }
+            }
+            *///?} else {
             for (int i = 0; i < 4; i++) {
                 Object layer = access.layers[i].get(data);
                 if (layer == null) return;
@@ -91,6 +111,7 @@ public final class RoxyTfcImport {
                     snapshot[i * 4 + j] = value;
                 }
             }
+            //?}
             access.accept.invoke(null, targetEngine, chunk.getPos().x, chunk.getPos().z, snapshot);
         } catch (ClassNotFoundException absent) {
             chunkCaptureAbsent = true;
@@ -117,6 +138,30 @@ public final class RoxyTfcImport {
     }
 
     public static float[] decode(Object value) {
+        //? if forge {
+        /*if (!(value instanceof CompoundTag root) || !root.contains("xPos", Tag.TAG_INT)
+                || !root.contains("zPos", Tag.TAG_INT) || !root.contains("ForgeCaps", Tag.TAG_COMPOUND)) return null;
+        CompoundTag attachments = root.getCompound("ForgeCaps");
+        if (!attachments.contains("tfc:chunk_data", Tag.TAG_COMPOUND)) return null;
+        CompoundTag data = attachments.getCompound("tfc:chunk_data");
+        if (!data.contains("status", Tag.TAG_BYTE)) return null;
+        int status = data.getByte("status");
+        if (status != 2 && status != 3) return null;
+        String[] names = {"rainfall", "temperature"};
+        String[] corners = {"00", "01", "10", "11"};
+        float[] snapshot = new float[16];
+        for (int i = 0; i < names.length; i++) {
+            if (!data.contains(names[i], Tag.TAG_COMPOUND)) return null;
+            CompoundTag layer = data.getCompound(names[i]);
+            for (int j = 0; j < 4; j++) {
+                if (!layer.contains(corners[j], Tag.TAG_FLOAT)) return null;
+                float sample = layer.getFloat(corners[j]);
+                if (!Float.isFinite(sample)) return null;
+                snapshot[(i == 0 ? 0 : 12) + j] = sample;
+            }
+        }
+        return snapshot;
+        *///?} else {
         if (!(value instanceof CompoundTag root) || !root.contains("xPos", Tag.TAG_INT)
                 || !root.contains("zPos", Tag.TAG_INT) || !root.contains("neoforge:attachments", Tag.TAG_COMPOUND)) return null;
         CompoundTag attachments = root.getCompound("neoforge:attachments");
@@ -139,6 +184,7 @@ public final class RoxyTfcImport {
             }
         }
         return snapshot;
+        //?}
     }
 
     public static void capture(Object importer, Object value) {

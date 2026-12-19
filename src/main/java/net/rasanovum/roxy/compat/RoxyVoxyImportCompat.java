@@ -61,8 +61,12 @@ public final class RoxyVoxyImportCompat {
                 default -> null;
             };
         }
+        //? if forge {
+        /*if (net.rasanovum.roxy.loader.RoxyMappings.runtimeMethodMatches(method, "get")) return defaultBiome;
+        *///?} else {
         String name = method.getName();
         if (name.equals("get") || name.equals(getByCoords)) return defaultBiome;
+        //?}
         return defaultValue(method.getReturnType());
     }
 

@@ -396,9 +396,14 @@ public final class RoxyCreateStaticModelCompat {
             }
             String methodName = method.getName();
             Access current = access;
+            //? if forge {
+            /*boolean isGetQuads = net.rasanovum.roxy.loader.RoxyMappings.runtimeMethodMatches(method, "getQuads")
+                    || (current != null && current.getQuadsName.equals(methodName));
+            *///?} else {
             boolean isGetQuads = "getQuads".equals(methodName)
                     || (current != null && current.getQuadsName.equals(methodName))
                     || "method_4707".equals(methodName);
+            //?}
             if (!isGetQuads) return result;
             List<?> extra = geometry(state, args[2]);
             if (extra.isEmpty()) return result;

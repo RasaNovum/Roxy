@@ -2,6 +2,7 @@ package net.rasanovum.roxy.loader;
 
 import net.rasanovum.roxy.core.RoxyInstanceLockPatch;
 import net.rasanovum.roxy.core.RoxyIrisSamplerPatch;
+import net.rasanovum.roxy.core.RoxyPaletteCompatPatch;
 
 import org.objectweb.asm.AnnotationVisitor;
 import org.objectweb.asm.ClassReader;
@@ -332,6 +333,7 @@ public final class RoxyBytecodeRemapper {
         output = patchFabricMetadata ? patchFabricMetadataAccess(output) : output;
         output = RoxyInstanceLockPatch.patch(output);
         output = RoxyIrisSamplerPatch.patch(output);
+        output = RoxyPaletteCompatPatch.patch(output);
         output = patchThirdPartyCompat(output);
         return patchJava17Api(relocateEmbeddium(patchStairModelAccess(patchEmbeddiumColorMixer(output))));
     }
@@ -1039,7 +1041,7 @@ public final class RoxyBytecodeRemapper {
         ClassReader reader = new ClassReader(input);
         if (!reader.getClassName().equals("me/cortex/voxy/client/core/NormalRenderPipeline")) return input;
         ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
-        int[] matches = new int[3];
+        int[] matches = new int[4];
         reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
             @Override
             public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
@@ -1076,11 +1078,18 @@ public final class RoxyBytecodeRemapper {
                             return;
                         }
                         super.visitMethodInsn(opcode, owner, called, desc, itf);
+                        if (opcode == Opcodes.INVOKEVIRTUAL
+                                && owner.equals("me/cortex/voxy/client/core/rendering/post/FullscreenBlit")
+                                && called.equals("bind") && desc.equals("()V")) {
+                            super.visitMethodInsn(Opcodes.INVOKESTATIC,
+                                    "net/rasanovum/roxy/fog/RoxyVoxyFogPatch", "uploadTerrainFogBlit", "()V", false);
+                            matches[3]++;
+                        }
                     }
                 };
             }
         }, 0);
-        if (matches[0] != 1 || matches[1] != 1 || matches[2] != 4)
+        if (matches[0] != 1 || matches[1] != 1 || matches[2] != 4 || matches[3] != 1)
             throw new IllegalStateException("Unsupported Voxy normal fog pipeline");
         return writer.toByteArray();
     }
@@ -3153,7 +3162,7 @@ public final class RoxyBytecodeRemapper {
                         public void visitCode() {
                             super.visitCode();
                             super.visitMethodInsn(Opcodes.INVOKESTATIC,
-                                    "net/rasanovum/roxy/fog/RoxyVoxyFogPatch", "resetTerrainFog", "()V", false);
+                                    "net/rasanovum/roxy/fog/RoxyVoxyFogPatch", "beginFrameTerrainFog", "()V", false);
                             super.visitVarInsn(Opcodes.ALOAD, 0);
                             super.visitFieldInsn(
                                     Opcodes.GETFIELD,

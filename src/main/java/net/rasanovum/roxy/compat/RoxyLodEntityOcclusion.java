@@ -254,7 +254,12 @@ public final class RoxyLodEntityOcclusion {
             try {
                 ClassLoader loader = holder.getClass().getClassLoader();
                 Class<?> textureTypeClass = Class.forName(
-                        "net.irisshaders.iris.gl.texture.TextureType", false, loader);
+                        //? if <=1.19.2 {
+                        /*"net.coderbot.iris.gl.texture.TextureType",
+                        *///?} else {
+                        "net.irisshaders.iris.gl.texture.TextureType",
+                        //?}
+                        false, loader);
                 Object texture2d = textureTypeClass.getField("TEXTURE_2D").get(null);
                 Object nearest = RoxyIrisCompat.nearest(loader);
                 IntSupplier depth = RoxyLodEntityOcclusion::depthTexture;

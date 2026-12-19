@@ -3,14 +3,20 @@ package net.rasanovum.roxyhost.tfc;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+//? if !forge {
 import java.util.List;
+//?}
 import net.minecraft.client.Minecraft;
+//? if !forge {
 import net.minecraft.client.resources.model.WeightedBakedModel;
+//?}
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.BlockPos;
+//? if !forge {
 import net.minecraft.util.RandomSource;
 import net.minecraft.util.random.WeightedEntry;
 import net.minecraft.util.random.WeightedRandom;
+//?}
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
@@ -29,17 +35,27 @@ public final class RoxyTfcAdapter {
     private static boolean colourProviderAttempted;
     private static boolean warned;
     private static Class<?> leafClass;
+    //? if forge {
+    /*private static Method leafDistance;
+    *///?} else {
     private static IntegerProperty leafDistance;
+    //?}
     private static BooleanProperty leafPersistent;
+    //? if !forge {
     private static Class<?> modelClass;
+    //?}
     private static Constructor<?> chunkConstructor;
     private static Constructor<?> layerConstructor;
     private static Method updatePacket;
+    //? if !forge {
     private static Method selectModel;
+    //?}
     private static Method colourProvider;
+    //? if !forge {
     private static Field denseModel;
     private static Field weightedModels;
     private static Field totalModelWeight;
+    //?}
     private static Method day;
     private static Method calendarTicks;
     private static Method monthDays;
@@ -67,6 +83,33 @@ public final class RoxyTfcAdapter {
             try {
                 ClassLoader loader = RoxyTfcAdapter.class.getClassLoader();
                 leafClass = Class.forName("net.dries007.tfc.common.blocks.wood.TFCLeavesBlock", false, loader);
+                //? if forge {
+                /*leafPersistent = (BooleanProperty) leafClass.getField("PERSISTENT").get(null);
+                leafDistance = leafClass.getDeclaredMethod("getDistanceProperty");
+                leafDistance.setAccessible(true);
+                climateModel = Class.forName("net.dries007.tfc.util.climate.Climate", false, loader)
+                        .getMethod("model", net.minecraft.world.level.Level.class);
+                overworldClimate = Class.forName("net.dries007.tfc.util.climate.OverworldClimateModel", false, loader);
+                Class<?> chunk = Class.forName("net.dries007.tfc.world.chunkdata.ChunkData", true, loader);
+                Class<?> layer = Class.forName("net.dries007.tfc.world.chunkdata.LerpFloatLayer", false, loader);
+                Class<?> forestClass = Class.forName("net.dries007.tfc.world.chunkdata.ForestType", false, loader);
+                chunkConstructor = chunk.getConstructor(ChunkPos.class);
+                layerConstructor = layer.getConstructor(float.class, float.class, float.class, float.class);
+                updatePacket = chunk.getMethod("onUpdatePacket", layer, layer, forestClass, float.class, float.class);
+                forest = forestClass.getEnumConstants()[0];
+                Class<?> calendars = Class.forName("net.dries007.tfc.util.calendar.Calendars", true, loader);
+                calendar = calendars.getField("CLIENT").get(null);
+                Class<?> calendarApi = Class.forName("net.dries007.tfc.util.calendar.ICalendar", false, loader);
+                day = calendarApi.getMethod("getTotalCalendarDays");
+                calendarTicks = calendarApi.getMethod("getCalendarTicks");
+                monthDays = calendarApi.getMethod("getCalendarDaysInMonth");
+                layers = new Field[2];
+                String[] names = {"rainfallLayer", "temperatureLayer"};
+                for (int i = 0; i < layers.length; i++) {
+                    layers[i] = chunk.getDeclaredField(names[i]);
+                    layers[i].setAccessible(true);
+                }
+                *///?} else {
                 leafDistance = (IntegerProperty) leafClass.getField("DISTANCE").get(null);
                 leafPersistent = (BooleanProperty) leafClass.getField("PERSISTENT").get(null);
                 climateModel = Class.forName("net.dries007.tfc.util.climate.Climate", false, loader)
@@ -100,6 +143,7 @@ public final class RoxyTfcAdapter {
                     layers[i] = chunk.getDeclaredField(names[i]);
                     layers[i].setAccessible(true);
                 }
+                //?}
                 corners = new Method[]{layer.getMethod("value00"), layer.getMethod("value01"),
                         layer.getMethod("value10"), layer.getMethod("value11")};
                 chunkPosition = chunk.getMethod("getPos");
@@ -107,6 +151,9 @@ public final class RoxyTfcAdapter {
                         .getMethod("capture", Object.class, int.class, int.class, float[].class);
                 available = true;
             } catch (ClassNotFoundException absent) {
+                //? if forge {
+                /*if (leafClass != null) warn(absent);
+                *///?}
             } catch (ReflectiveOperationException | LinkageError failure) {
                 warn(failure);
             }
@@ -148,6 +195,21 @@ public final class RoxyTfcAdapter {
         BlockState leaf = (BlockState) state;
         BlockState defaults = leaf.getBlock().defaultBlockState();
         BlockState normalized = leaf;
+        //? if forge {
+        /*try {
+            IntegerProperty distance = (IntegerProperty) leafDistance.invoke(leaf.getBlock());
+            if (distance != null && normalized.hasProperty(distance) && defaults.hasProperty(distance)) {
+                normalized = normalized.setValue(distance, defaults.getValue(distance));
+            }
+            if (leafPersistent != null && normalized.hasProperty(leafPersistent) && defaults.hasProperty(leafPersistent)) {
+                normalized = normalized.setValue(leafPersistent, defaults.getValue(leafPersistent));
+            }
+            return normalized;
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+            warn(failure);
+            return leaf;
+        }
+        *///?} else {
         if (leafDistance != null && normalized.hasProperty(leafDistance) && defaults.hasProperty(leafDistance)) {
             normalized = normalized.setValue(leafDistance, defaults.getValue(leafDistance));
         }
@@ -155,6 +217,7 @@ public final class RoxyTfcAdapter {
             normalized = normalized.setValue(leafPersistent, defaults.getValue(leafPersistent));
         }
         return normalized;
+        //?}
     }
 
     public static long calendarDay() {
@@ -221,6 +284,26 @@ public final class RoxyTfcAdapter {
         Object previous = CLIMATE.get();
         long[] previousCalendar = CALENDAR.get();
         try {
+            //? if forge {
+            /*if (snapshot != null && climateModel.invoke(null, minecraft.level).getClass() != overworldClimate) snapshot = null;
+            if (snapshot == null) {
+                Object selected = sourceModel;
+                int tint0 = minecraft.getBlockColors().getColor(blockState, null, null, 0);
+                int tint1 = leaf ? -1 : minecraft.getBlockColors().getColor(blockState, null, null, 1);
+                return selected == null ? null : new Object[]{selected, tint0, tint1};
+            }
+            Object chunk = chunkConstructor.newInstance(new ChunkPos(x >> 4, z >> 4));
+            CLIMATE.set(chunk);
+            CALENDAR.set(time);
+            Object rainfall = layerConstructor.newInstance(snapshot[0], snapshot[1], snapshot[2], snapshot[3]);
+            Object temperature = layerConstructor.newInstance(snapshot[12], snapshot[13], snapshot[14], snapshot[15]);
+            updatePacket.invoke(chunk, rainfall, temperature, forest, 0.0f, 0.0f);
+            BlockPos position = new BlockPos(x, y, z);
+            Object selected = sourceModel;
+            int tint0 = minecraft.getBlockColors().getColor(blockState, minecraft.level, position, 0);
+            int tint1 = leaf ? -1 : minecraft.getBlockColors().getColor(blockState, minecraft.level, position, 1);
+            return new Object[]{selected, tint0, tint1};
+            *///?} else {
             Object leafModel = leaf ? representativeLeafModel(sourceModel) : null;
             if (snapshot != null && climateModel.invoke(null, minecraft.level).getClass() != overworldClimate) snapshot = null;
             if (snapshot == null) {
@@ -245,6 +328,7 @@ public final class RoxyTfcAdapter {
             int tint0 = minecraft.getBlockColors().getColor(blockState, minecraft.level, position, 0);
             int tint1 = leaf ? -1 : minecraft.getBlockColors().getColor(blockState, minecraft.level, position, 1);
             return new Object[]{selected, tint0, tint1};
+            //?}
         } catch (ReflectiveOperationException | RuntimeException failure) {
             warn(failure);
             return null;
@@ -254,6 +338,7 @@ public final class RoxyTfcAdapter {
         }
     }
 
+    //? if !forge {
     private static Object representativeLeafModel(Object model) throws IllegalAccessException {
         if (model instanceof WeightedBakedModel) {
             RandomSource random = RandomSource.create(42L);
@@ -273,6 +358,7 @@ public final class RoxyTfcAdapter {
         }
         return modelClass.isInstance(model) ? model : null;
     }
+    //?}
 
     public static Object scopedClimate() {
         Object value = CLIMATE.get();
@@ -294,6 +380,17 @@ public final class RoxyTfcAdapter {
         if (minecraft.level == null || !minecraft.isSameThread()) return;
         try {
             float[] snapshot = new float[16];
+            //? if forge {
+            /*for (int i = 0; i < layers.length; i++) {
+                Object layer = layers[i].get(data);
+                if (layer == null) return;
+                for (int j = 0; j < 4; j++) {
+                    float value = ((Number) corners[j].invoke(layer)).floatValue();
+                    if (!Float.isFinite(value)) return;
+                    snapshot[(i == 0 ? 0 : 12) + j] = value;
+                }
+            }
+            *///?} else {
             for (int i = 0; i < 4; i++) {
                 Object layer = layers[i].get(data);
                 if (layer == null) return;
@@ -303,6 +400,7 @@ public final class RoxyTfcAdapter {
                     snapshot[i * 4 + j] = value;
                 }
             }
+            //?}
             ChunkPos position = (ChunkPos) chunkPosition.invoke(data);
             capture.invoke(null, minecraft.level, position.x, position.z, snapshot);
         } catch (ReflectiveOperationException | RuntimeException failure) { warn(failure); }

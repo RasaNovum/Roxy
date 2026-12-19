@@ -24,7 +24,7 @@ public final class RoxyIrisViewportCompat {
     private static final String VOXY_RENDER_SYSTEM = "me.cortex.voxy.client.core.VoxyRenderSystem";
     private static final String VOXY_RENDER_BRIDGE = "me.cortex.voxy.client.core.IGetVoxyRenderSystem";
     //? if <=1.19.2 {
-    /*private static final String REPACK_MATRIX4F = "net.rasanovum.roxy.repack.joml.Matrix4f";
+    /*private static final String REPACK_MATRIX4F = "repack.joml.Matrix4f";
     private static final float[] MATRIX_BUFFER = new float[16];
     *///?}
     private static final int[] SAVED_VIEWPORT = new int[4];
